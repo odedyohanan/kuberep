@@ -1,0 +1,68 @@
+# Test-only profiles for backend validation (loaded via KUBEREP_CATALOG_PATH / extra_dirs).
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: infra-kind-single
+  description: kind, single schedulable control-plane node.
+spec:
+  backend: kind
+  topology: {profile: single-node-dev}
+  scheduling_stack: default
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: infra-kind-three
+  description: kind, control plane + two zoned workers (one tainted via override in tests).
+spec:
+  backend: kind
+  topology: {profile: three-node-dev}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: infra-hybrid
+  description: kind control plane + in-cluster KWOK with a small virtual pool.
+spec:
+  backend: hybrid
+  topology:
+    inline:
+      pools:
+        - {name: virt, kind: virtual, count: 10, cpu: "16", memory: 64Gi}
+  scheduling_stack: default
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: infra-kwok-small
+  description: standalone kwokctl with 5 virtual nodes.
+spec:
+  backend: kwok
+  topology:
+    inline:
+      pools:
+        - {name: small, kind: virtual, count: 5, cpu: "8", memory: 32Gi}
+  scheduling_stack: default
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: infra-kind-broken
+  description: kind single node plus a component whose readiness can never succeed (failure-path tests).
+spec:
+  backend: kind
+  topology: {profile: single-node-dev}
+  components: [infra-never-ready]
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: infra-kwok-broken
+  description: kwok plus a component whose readiness can never succeed (failure-path tests).
+spec:
+  backend: kwok
+  topology:
+    inline:
+      pools:
+        - {name: small, kind: virtual, count: 2}
+  components: [infra-never-ready]
