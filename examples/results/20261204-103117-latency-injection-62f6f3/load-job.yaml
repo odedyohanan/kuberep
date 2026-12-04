@@ -1,0 +1,68 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-62f6f3
+  namespace: kuberep-workloads
+  labels: &id001
+    kuberep.dev/owned-by: kuberep
+    kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+    kuberep.dev/net-role: client
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 1
+      volumes:
+      - name: results
+        emptyDir: {}
+      initContainers:
+      - name: load
+        image: fortio/fortio:1.77.0
+        imagePullPolicy: IfNotPresent
+        args:
+        - load
+        - -allow-initial-errors
+        - -quiet
+        - -json
+        - /results/fortio.json
+        - -qps
+        - '50'
+        - -c
+        - '2'
+        - -t
+        - 10s
+        - -timeout
+        - 3s
+        - -p
+        - 50,90,95,99,99.9
+        - -r
+        - '0.0001'
+        - http://svc0-62f6f3.kuberep-workloads.svc.cluster.local:80/echo
+        volumeMounts:
+        - name: results
+          mountPath: /results
+        resources:
+          requests:
+            cpu: 100m
+            memory: 32Mi
+          limits:
+            memory: 256Mi
+      containers:
+      - name: report
+        image: busybox:1.37.0
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - cat /results/fortio.json; echo; if [ -f /results/access.log ]; then echo
+          '---kuberep-fortio-access-log---'; cat /results/access.log; fi
+        volumeMounts:
+        - name: results
+          mountPath: /results
+        resources:
+          requests:
+            cpu: 10m
+            memory: 8Mi

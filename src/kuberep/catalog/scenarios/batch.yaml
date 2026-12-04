@@ -235,6 +235,7 @@ spec:
     time_scale: {type: float, default: 1.0}
     complete_on: {type: str, default: placed, choices: [completed, placed]}
     stall_s: {type: float, default: 10, minimum: 1}
+    stall_ok: {type: bool, default: true, description: "unschedulable demand is the expected outcome"}
   expected_observations: [jobs_pending_at_end > 0 with Insufficient cpu reasons]
   completion: no progress for stall_s
   timeout: 300

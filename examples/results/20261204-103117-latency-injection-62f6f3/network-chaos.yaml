@@ -1,0 +1,20 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: delay-62f6f3
+  namespace: kuberep-workloads
+  labels:
+    kuberep.dev/owned-by: kuberep
+    kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces:
+    - kuberep-workloads
+    labelSelectors:
+      kuberep.dev/net-service: svc1-62f6f3
+      kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+  delay:
+    latency: 50ms
+    correlation: '0'

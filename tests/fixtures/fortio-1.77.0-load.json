@@ -1,0 +1,221 @@
+{
+  "RunType": "HTTP",
+  "Labels": "kuberep-f-fsrv:8080/echo?status=503:20 , 2b6a6d8cb6cf",
+  "StartTime": "2026-12-04T07:54:56.1201525Z",
+  "RequestedQPS": "10",
+  "RequestedDuration": "1s",
+  "ActualQPS": 9.977908939541583,
+  "ActualDuration": 1002213997,
+  "NumThreads": 1,
+  "GoMaxProcs": 8,
+  "NumCPU": 8,
+  "WarmupCalls": 1,
+  "Version": "1.77.0",
+  "DurationHistogram": {
+    "Count": 10,
+    "Min": 0.000168126,
+    "Max": 0.001023757,
+    "Sum": 0.00345948,
+    "Avg": 0.000345948,
+    "StdDev": 0.00025538884522742955,
+    "Data": [
+      {
+        "Start": 0.000168126,
+        "End": 0.001,
+        "Percent": 90,
+        "Count": 9
+      },
+      {
+        "Start": 0.001,
+        "End": 0.001023757,
+        "Percent": 100,
+        "Count": 1
+      }
+    ],
+    "Percentiles": [
+      {
+        "Percentile": 50,
+        "Value": 0.000584063
+      },
+      {
+        "Percentile": 75,
+        "Value": 0.0008440236250000001
+      },
+      {
+        "Percentile": 90,
+        "Value": 0.001
+      },
+      {
+        "Percentile": 99,
+        "Value": 0.0010213813
+      },
+      {
+        "Percentile": 99.9,
+        "Value": 0.0010235194299999999
+      }
+    ]
+  },
+  "ErrorsDurationHistogram": {
+    "Count": 2,
+    "Min": 0.000174751,
+    "Max": 0.000193793,
+    "Sum": 0.000368544,
+    "Avg": 0.000184272,
+    "StdDev": 0.000009521000000000131,
+    "Data": [
+      {
+        "Start": 0.000174751,
+        "End": 0.000193793,
+        "Percent": 100,
+        "Count": 2
+      }
+    ],
+    "Percentiles": [
+      {
+        "Percentile": 50,
+        "Value": 0.000174751
+      },
+      {
+        "Percentile": 75,
+        "Value": 0.000184272
+      },
+      {
+        "Percentile": 90,
+        "Value": 0.0001899846
+      },
+      {
+        "Percentile": 99,
+        "Value": 0.00019341216
+      },
+      {
+        "Percentile": 99.9,
+        "Value": 0.000193754916
+      }
+    ]
+  },
+  "Exactly": 0,
+  "Jitter": false,
+  "Uniform": false,
+  "NoCatchUp": false,
+  "RunID": 0,
+  "AccessLoggerInfo": "mode json to /var/lib/fortio/access.log",
+  "ID": "2026-12-04-075456_kuberep_f_fsrv_8080_echo_status_503_20_2b6a6d8cb6cf",
+  "RetCodes": {
+    "200": 8,
+    "503": 2
+  },
+  "IPCountMap": {
+    "172.21.0.2:8080": 3
+  },
+  "Insecure": false,
+  "MTLS": false,
+  "CACert": "",
+  "Cert": "",
+  "Key": "",
+  "UnixDomainSocket": "",
+  "URL": "http://kuberep-f-fsrv:8080/echo?status=503:20",
+  "NumConnections": 1,
+  "Compression": false,
+  "DisableFastClient": false,
+  "HTTP10": false,
+  "H2": false,
+  "DisableKeepAlive": false,
+  "AllowHalfClose": false,
+  "FollowRedirects": false,
+  "Resolve": "",
+  "HTTPReqTimeOut": 3000000000,
+  "UserCredentials": "",
+  "ContentType": "",
+  "Payload": "",
+  "MethodOverride": "",
+  "LogErrors": true,
+  "SequentialWarmup": false,
+  "ConnReuseRange": [
+    0,
+    0
+  ],
+  "NoResolveEachConn": false,
+  "Offset": 0,
+  "Resolution": 0.001,
+  "Sizes": {
+    "Count": 10,
+    "Min": 75,
+    "Max": 92,
+    "Sum": 784,
+    "Avg": 78.4,
+    "StdDev": 6.8000000000000105,
+    "Data": [
+      {
+        "Start": 75,
+        "End": 92,
+        "Percent": 100,
+        "Count": 10
+      }
+    ]
+  },
+  "HeaderSizes": {
+    "Count": 10,
+    "Min": 0,
+    "Max": 75,
+    "Sum": 600,
+    "Avg": 60,
+    "StdDev": 30,
+    "Data": [
+      {
+        "Start": 0,
+        "End": 0,
+        "Percent": 20,
+        "Count": 2
+      },
+      {
+        "Start": 70,
+        "End": 75,
+        "Percent": 100,
+        "Count": 8
+      }
+    ]
+  },
+  "Sockets": [
+    3
+  ],
+  "SocketCount": 3,
+  "ConnectionStats": {
+    "Count": 3,
+    "Min": 0.000096084,
+    "Max": 0.000167085,
+    "Sum": 0.00038004499999999997,
+    "Avg": 0.00012668166666666666,
+    "StdDev": 0.000029803789740381905,
+    "Data": [
+      {
+        "Start": 0.000096084,
+        "End": 0.000167085,
+        "Percent": 100,
+        "Count": 3
+      }
+    ],
+    "Percentiles": [
+      {
+        "Percentile": 50,
+        "Value": 0.00011383425
+      },
+      {
+        "Percentile": 75,
+        "Value": 0.000140459625
+      },
+      {
+        "Percentile": 90,
+        "Value": 0.00015643485000000002
+      },
+      {
+        "Percentile": 99,
+        "Value": 0.000166019985
+      },
+      {
+        "Percentile": 99.9,
+        "Value": 0.0001669784985
+      }
+    ]
+  },
+  "AbortOn": 0
+}

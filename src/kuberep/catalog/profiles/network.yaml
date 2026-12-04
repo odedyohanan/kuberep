@@ -1,0 +1,42 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: network-research
+  description: Real container networking on a 3-node kind cluster - client/server, microservice call graphs, cross-node traffic.
+status: experimental
+spec:
+  backend: kind
+  intended_use: Measure request rate, success and latency of real pod-to-pod HTTP traffic (fortio) across a configurable call graph and placement.
+  topology: {profile: three-node-dev}
+  optional_components: [chaos-mesh]
+  scenarios: [client-server, microservice-chain, microservice-fanout, cross-node, latency-injection]
+  workload_sources: [synthetic]
+  collectors: [kubernetes-events]  # fortio results are always collected by the runner
+  reset_strategy: namespace
+  validation_evidence: docs/engineering/evidence/agent-f-network.md
+  resources: {single-node-variant-memory: "610Mi idle (990Mi with chaos-mesh)", three-node-dev: "not measured (VM inotify limit, see evidence)"}
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (single-node variant only)"]
+  limitations:
+    - All nodes are containers on one host VM; "cross-node" traffic crosses the kind bridge and kindnet veths, not a physical network. Absolute latencies are host-specific.
+    - Load generator and services share the host CPU; at high QPS the generator itself limits the measurement.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: resilience-testing
+  description: Deterministic service failure (pod kill / scale-to-zero of a named call-graph node at time T) under live traffic on kind.
+status: experimental
+spec:
+  backend: kind
+  intended_use: Measure error window and recovery time of a real call graph after a controlled failure, correlated with Kubernetes events.
+  topology: {profile: three-node-dev}
+  scenarios: [pod-kill-recovery, service-outage-recovery]
+  workload_sources: [synthetic]
+  collectors: [kubernetes-events]  # fortio results and access log are always collected by the runner
+  reset_strategy: namespace
+  validation_evidence: docs/engineering/evidence/agent-f-network.md
+  resources: {single-node-variant-memory: "610Mi idle", three-node-dev: "not measured (VM inotify limit, see evidence)"}
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (single-node variant only)"]
+  limitations:
+    - Faults are injected natively through the Kubernetes API (pod delete, scale to zero) on owned, run-labelled objects only; no node, network or kernel-level faults.
+    - Fault time is converted into the load generator's clock with a measured host/node clock offset; the offset uncertainty is reported with the metrics.

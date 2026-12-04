@@ -27,6 +27,13 @@ JOB_LABEL = "kuberep.dev/job"
 CLASS_LABEL = "kuberep.dev/class"
 KWOK_DELAY_ANNOTATION = "pod-complete.stage.kwok.x-k8s.io/delay"
 KWOK_JITTER_ANNOTATION = "pod-complete.stage.kwok.x-k8s.io/jitter-delay"
+# Every other KWOK "general" stage defaults to a random 1-5 s delay from KWOK's unseeded RNG.
+# Pin them to 0 so simulated occupancy == declared duration (deterministic input).
+KWOK_ZERO_DELAY_ANNOTATIONS = {
+    f"{stage}.stage.kwok.x-k8s.io/{key}": "0ms"
+    for stage in ("pod-create", "pod-ready", "pod-init-container-running", "pod-init-container-completed")
+    for key in ("delay", "jitter-delay")
+} | {"pod-delete.stage.kwok.x-k8s.io/delay": "0ms"}
 PAUSE_IMAGE = "registry.k8s.io/pause:3.10"
 SLEEP_IMAGE = "busybox:1.36"
 
@@ -37,6 +44,7 @@ class RenderContext:
     run_id: str
     target: str = "virtual"  # virtual -> KWOK nodes (simulated execution); real -> real containers
     queue: str | None = None
+    run_suffix: str = ""
     priority_classes: dict[int, str] = field(default_factory=dict)
     extra_labels: dict[str, str] = field(default_factory=dict)
 
@@ -51,8 +59,9 @@ class Rendered:
 class JobTimes:
     """Stack-level lifecycle timestamps for one job (epoch seconds, None if not applicable)."""
 
-    admitted: float | None = None
-    admission_source: str | None = None
+    admitted: float | None = None  # epoch seconds, client clock when first observed if possible
+    admission_source: str | None = None  # e.g. "client watch of Workload" | "server lastTransitionTime (1s)"
+    admitted_server: str | None = None  # server timestamp, cross-check only
 
 
 class SchedulingStack(ABC):
@@ -89,6 +98,14 @@ class SchedulingStack(ABC):
     # ------------------------------------------------------------ shared helpers
 
     @staticmethod
+    def object_name(job: Job, ctx: RenderContext) -> str:
+        """Kubernetes object name: canonical job id + run suffix, so runs never collide on names.
+
+        The canonical id is preserved in the ``kuberep.dev/job`` label.
+        """
+        return f"{job.id}-{ctx.run_suffix}" if ctx.run_suffix else job.id
+
+    @staticmethod
     def labels(job: Job, ctx: RenderContext) -> dict[str, str]:
         return {
             **OWNED_LABELS,
@@ -111,6 +128,7 @@ class SchedulingStack(ABC):
         node_selector = dict(job.node_selector)
         if ctx.target == "virtual":
             dur = f"{int(round(job.duration_s * 1000))}ms"
+            annotations.update(KWOK_ZERO_DELAY_ANNOTATIONS)
             annotations[KWOK_DELAY_ANNOTATION] = dur
             annotations[KWOK_JITTER_ANNOTATION] = dur  # jitter == delay -> deterministic duration
             tolerations.append(KWOK_TOLERATION)

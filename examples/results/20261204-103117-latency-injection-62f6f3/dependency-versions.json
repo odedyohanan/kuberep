@@ -1,0 +1,38 @@
+{
+  "components": {
+    "chaos-mesh": {
+      "images": [
+        "ghcr.io/chaos-mesh/chaos-mesh:v2.8.9",
+        "ghcr.io/chaos-mesh/chaos-daemon:v2.8.9"
+      ],
+      "install": {
+        "chart": "chaos-mesh",
+        "release": "chaos-mesh",
+        "repo": "https://charts.chaos-mesh.org",
+        "type": "helm",
+        "values": {
+          "chaosDaemon": {
+            "runtime": "containerd",
+            "socketPath": "/run/containerd/containerd.sock"
+          },
+          "controllerManager": {
+            "replicaCount": 1
+          },
+          "dashboard": {
+            "create": false
+          },
+          "dnsServer": {
+            "create": false
+          },
+          "images": {
+            "registry": "ghcr.io"
+          }
+        },
+        "version": "2.8.9"
+      },
+      "upstream": "https://github.com/chaos-mesh/chaos-mesh",
+      "version": "2.8.9"
+    }
+  },
+  "kuberep": "0.1.0"
+}

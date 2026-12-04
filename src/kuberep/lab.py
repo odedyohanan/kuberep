@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import re
 import time
 import uuid
 from pathlib import Path
@@ -31,9 +32,8 @@ from .catalog import Catalog
 from .config import Capability, Experiment, Metadata, Profile, ProfileSpec, TopologyRef, TopologySpec
 from .errors import CapabilityError, ComponentError, ConfigError, KubeREPError, SafetyError
 from .kube import Kube
-from .results import ArtifactWriter, ExperimentResult, host_info, new_run_id
+from .results import ExperimentResult
 from .safety import OWNED_SELECTOR, WORKLOAD_NAMESPACE, assert_local_cluster
-from .scenarios import RUNNERS, RunContext
 from .scheduling import get_stack
 from .state import CLUSTER_PREFIX, EnvState, envs_dir, set_current, validate_env_name
 
@@ -85,6 +85,9 @@ class Lab:
         topo = self.catalog.resolve_topology(prof.spec.topology, topology)
         version = _normalize_version(kubernetes_version or prof.spec.kubernetes_version)
         backend_name = prof.spec.backend
+        if version and not (re.fullmatch(r"v\d+\.\d+(\.\d+)?", version) or "/" in version or ":" in version):
+            raise ConfigError(f"invalid Kubernetes version '{version}'",
+                              hint="e.g. v1.36.4 (or a full kind node image reference)")
         if kubeconfig is not None:
             if not allow_existing:
                 raise SafetyError("using a non-KubeREP cluster requires allow_existing=True (--allow-existing)")
@@ -170,8 +173,18 @@ class Lab:
             raise CapabilityError("backend 'kind' cannot host virtual pools", hint="use backend 'hybrid'")
         if self.backend_name == "kwok" and self.topology.real_pools:
             raise CapabilityError("backend 'kwok' cannot host real pools", hint="use backend 'hybrid'")
+        if self.backend_name == "kwok" and self.topology.total() == 0:
+            raise ConfigError("a KWOK-only environment needs at least one virtual node")
         if spec.scheduling_stack:
             get_stack(spec.scheduling_stack)
+
+    def check_stack(self, name: str) -> None:
+        """Validate a stack name against the registry and this profile (no cluster access)."""
+        get_stack(name)
+        supported = self.profile.spec.supported_stacks
+        if supported and name not in supported:
+            raise ConfigError(f"profile '{self.profile.metadata.name}' does not support stack '{name}'",
+                              hint=f"supported: {', '.join(supported)}")
 
     # ------------------------------------------------------------------ properties
 
@@ -396,6 +409,9 @@ class Lab:
     def __exit__(self, *exc: Any) -> None:
         if not self.persistent and self._created:
             self.down()
+        else:
+            log.warning("leaving environment '%s' in place: it existed before this Lab (destroy it with "
+                        "`kuberep down -e %s`)", self.name, self.name)
 
     # ------------------------------------------------------------------ components
 
@@ -471,11 +487,8 @@ class Lab:
                   isolation; slower). Refused for 'existing' clusters and when components were
                   deployed with ``deploy()`` (they could not be restored).
         """
+        self.check_stack(name)
         stack = get_stack(name)
-        supported = self.profile.spec.supported_stacks
-        if supported and name not in supported:
-            raise ConfigError(f"profile '{self.profile.metadata.name}' does not support stack '{name}'",
-                              hint=f"supported: {', '.join(supported)}")
         for c in stack.COMPONENTS:
             comp_mod.check_capabilities(self.catalog.component(c), self.capabilities)
         if strategy == "recreate":
@@ -559,114 +572,61 @@ class Lab:
         timeout: float | None = None,
         workload_source: str = "synthetic",
         trace: str | None = None,
+        workload_file: str | None = None,
         reset_before_run: bool = False,
         name: str | None = None,
-        effective_config: dict[str, Any] | None = None,
+        collectors: list[str] | None = None,
+        experiment: dict[str, Any] | None = None,
     ) -> ExperimentResult:
-        sc = self.catalog.scenario(scenario)
-        missing = set(sc.spec.requires_capabilities) - self.capabilities
-        if missing:
-            raise CapabilityError(
-                f"scenario '{scenario}' requires {sorted(m.value for m in missing)}, which backend "
-                f"'{self.backend_name}' does not provide",
-                hint="e.g. real network measurements need real containers (kind/hybrid), not KWOK-only",
-            )
-        params = sc.resolve_parameters(parameters, smoke=smoke)
-        for c in sc.spec.requires_components:
-            if c not in self.state.components:
-                raise ConfigError(f"scenario '{scenario}' requires component '{c}'",
-                                  hint=f"kuberep component install {c}")
-        runner_cls = RUNNERS.get(sc.spec.type)
-        if runner_cls is None:
-            raise ConfigError(f"no runner for scenario type '{sc.spec.type}'")
-        if sc.spec.type == "batch" and not self.state.stack:
-            self.use_scheduling_stack(self.profile.spec.scheduling_stack or "default")
-        if reset_before_run:
-            self.reset()
-        self.kube.ensure_namespace(WORKLOAD_NAMESPACE)
-        run_id = new_run_id(name or scenario)
-        art = ArtifactWriter(self.results_dir, run_id)
-        tools.set_journal(art.path("commands.jsonl"))
-        stack = get_stack(self.state.stack) if self.state.stack else None
-        ctx = RunContext(
-            kube=self.kube, scenario=sc, params=params, seed=seed, run_id=run_id, namespace=WORKLOAD_NAMESPACE,
-            timeout=float(timeout or sc.spec.timeout), capabilities=self.capabilities, topology=self.topology,
-            artifacts=art, stack=stack, env_dir=self.state.dir, workload_source=workload_source, trace=trace,
-            deployed=self.state.deployed, backend=self.backend,
-        )
-        self._write_context_artifacts(art, sc.metadata.name, params, seed, effective_config, workload_source, trace)
-        runner = runner_cls()
-        started = time.time()
-        result = ExperimentResult(id=run_id, name=name or scenario, scenario=scenario,
-                                  profile=self.profile.metadata.name, stack=self.state.stack,
-                                  status="failed", started=started, ended=started)
-        interrupted = False
-        try:
-            out = runner.run(ctx)
-            result.status, result.metrics, result.error = out.status, out.metrics, out.error
-            result.semantic_notes, result.limitations = out.semantic_notes, out.limitations
-            result.inputs = {**out.inputs, "parameters": params, "switch_strategy": getattr(self, "_last_switch", None)}
-            result.details = out.details
-        except KeyboardInterrupt:
-            interrupted = True
-            result.status, result.error = "interrupted", "interrupted by user"
-        except KubeREPError as exc:
-            result.status, result.error = "failed", str(exc)
-        except Exception as exc:  # noqa: BLE001 - never return fabricated success
-            result.status, result.error = "failed", f"{type(exc).__name__}: {exc}"
-        finally:
-            result.ended = time.time()
-            if result.status != "succeeded":
-                try:
-                    self.kube.dump_diagnostics(art.dir / "diagnostics", namespaces=[WORKLOAD_NAMESPACE])
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("diagnostics collection failed: %s", exc)
-            try:
-                runner.cleanup(ctx)
-            except Exception as exc:  # noqa: BLE001
-                result.limitations.append(f"cleanup failed: {exc}")
-            art.metrics(result.metrics)
-            art.finalize(result)
-            tools.set_journal(self.state.dir / "commands.jsonl")
-        if interrupted:
-            raise KeyboardInterrupt
-        return result
+        """Run a catalog scenario; returns an ExperimentResult (never a fabricated success).
 
-    def _write_context_artifacts(self, art: ArtifactWriter, scenario: str, params: dict[str, Any],
-                                 seed: int | None, effective: dict[str, Any] | None, source: str,
-                                 trace: str | None) -> None:
-        from .topology import summarize
+        ``seed=None`` generates a seed and records it. Refuses to start while objects of an earlier
+        run remain (pass ``reset_before_run=True``). See ``kuberep.execution.execute``.
+        """
+        from .execution import execute
 
-        kube = self.kube
-        art.yaml("effective-config.yaml", effective or {
-            "profile": self.profile.model_dump(mode="json"),
-            "scenario": scenario, "parameters": params, "seed": seed, "stack": self.state.stack,
-            "workload_source": source, "trace": trace,
-        })
-        art.json("environment.json", {
-            "host": host_info(), "backend": self.backend.describe(), "kubernetes_server": kube.server_version(),
-            "tools": {t: tools.tool_version(t) for t in ("kind", "kwokctl", "kubectl", "helm", "docker")},
-            "environment": self.name,
-        })
-        comps = {}
-        for c in self.state.components:
-            spec = self.catalog.component(c).spec
-            comps[c] = {"version": spec.version, "upstream": spec.upstream, "install": spec.install.model_dump(
-                exclude_defaults=True), "images": spec.images}
-        art.json("dependency-versions.json", {"components": comps, "kuberep": _version()})
-        art.yaml("topology.yaml", {"pools": summarize(self.topology)})
+        return execute(self, scenario, seed=seed, parameters=parameters, smoke=smoke, timeout=timeout,
+                       workload_source=workload_source, trace=trace, workload_file=workload_file,
+                       reset_before_run=reset_before_run, name=name, collectors=collectors, experiment=experiment)
+
+    def _resolve_trace(self, sc: Any, params: dict[str, Any], source: str,
+                       trace: str | None) -> tuple[str, str | None]:
+        """Reconcile ``workload_source``/``trace`` with a scenario ``trace`` parameter and fail early
+        (before touching the cluster) if the trace is unknown or a remote trace is not fetched."""
+        if trace and "trace" in sc.spec.parameters:
+            params["trace"] = trace
+        if source == "trace" and not trace:
+            trace = params.get("trace")
+        elif source == "synthetic" and params.get("trace"):
+            source, trace = "trace", str(params["trace"])
+        if source == "trace":
+            if sc.spec.type != "batch":
+                raise ConfigError(f"scenario '{sc.metadata.name}' (type {sc.spec.type}) cannot replay traces")
+            if not trace:
+                raise ConfigError("workload source 'trace' requires a trace name", hint="kuberep traces list")
+            from .traces import store
+
+            store.require_local(self.catalog.trace(trace), self.catalog.trace_dirs.get(trace))
+        return source, trace
 
     def compare(self, stacks: list[str], scenario: str, *, seed: int | None = None,
                 parameters: dict[str, Any] | None = None, smoke: bool = False,
                 strategy: str = "in-place", timeout: float | None = None,
                 workload_source: str = "synthetic", trace: str | None = None):
+        """Run the same seeded scenario on each stack (reset between runs) and compare."""
+        import secrets
+
         from .compare import Comparison
 
+        if len(set(stacks)) != len(stacks):
+            raise ConfigError("duplicate stacks in comparison")
+        seed = seed if seed is not None else secrets.randbelow(2**31)
         results = []
         for s in stacks:
             self.use_scheduling_stack(s, strategy=strategy)
             results.append(self.run(scenario, seed=seed, parameters=parameters, smoke=smoke, timeout=timeout,
-                                    workload_source=workload_source, trace=trace, name=f"{scenario}-{s}"))
+                                    workload_source=workload_source, trace=trace, name=f"{scenario}-{s}",
+                                    reset_before_run=True))
         return Comparison(results, strategy=strategy)
 
     @classmethod
@@ -701,8 +661,9 @@ class Lab:
         return self.run(
             exp.workload.scenario, seed=exp.workload.seed, parameters=exp.workload.parameters,
             smoke=exp.execution.smoke, timeout=exp.execution.timeout, workload_source=exp.workload.source,
-            trace=exp.workload.trace, reset_before_run=exp.execution.reset_before_run, name=exp.metadata.name,
-            effective_config=exp.model_dump(mode="json"),
+            trace=exp.workload.trace, workload_file=exp.workload.file,
+            reset_before_run=exp.execution.reset_before_run, name=exp.metadata.name,
+            collectors=exp.observability.collectors, experiment=exp.model_dump(mode="json"),
         )
 
     # ------------------------------------------------------------------ introspection
@@ -715,6 +676,8 @@ class Lab:
             "uid": self.state.uid, "kubernetes_version": self.kubernetes_version,
             "component_owners": self.state.component_owners,
         }
+        if self.state.deployed:
+            info["deployed"] = [{k: d.get(k) for k in ("name", "namespace", "image")} for d in self.state.deployed]
         if self.state.status == "ready":
             try:
                 nodes = self.kube.nodes()
@@ -728,14 +691,51 @@ class Lab:
     def diagnostics(self, out: str | Path) -> list[str]:
         return self.kube.dump_diagnostics(Path(out), namespaces=[WORKLOAD_NAMESPACE])
 
-    def deploy(self, path: str | Path, **kw: Any) -> dict[str, Any]:
-        """Build/load/apply a component under development (see kuberep.deploy)."""
+    def deploy(self, path: str | Path, *, build: bool = True, wait: bool = True, timeout: float | None = None,
+               dry_run: bool = False) -> dict[str, Any]:
+        """Build, kind-load, apply and wait for a component directory with a ``kuberep-component.yaml``.
+
+        Returns the deployment record (image ID, rendered-manifest checksum, timings); it is kept in
+        the environment state and copied into the artifacts of every later run. See kuberep.deploy.
+        """
         from .deploy import deploy
 
-        rec = deploy(self, Path(path), **kw)
-        self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
-        self.state.save()
+        rec = deploy(self, Path(path), build=build, wait=wait, timeout=timeout, dry_run=dry_run)
+        if not dry_run:
+            self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
+            self.state.save()
         return rec
+
+    def undeploy(self, name: str, *, keep_crds: bool = False) -> dict[str, Any]:
+        """Delete a deployed component (objects from its rendered manifests, CRDs, its namespace)."""
+        from .deploy import undeploy
+
+        out = undeploy(self, name, keep_crds=keep_crds)
+        self.state.deployed = [d for d in self.state.deployed if d.get("name") != name]
+        self.state.save()
+        return out
+
+    def test(self, component: str | None = None, *, scenarios: list[str] | None = None,
+             parameters: dict[str, Any] | None = None) -> list[ExperimentResult]:
+        """Run the scenarios a deployed component declares (``spec.test.scenarios``).
+
+        Returns one result per (component, scenario); check them with ``all(r.ok for r in results)``
+        or ``r.assert_success()``.
+        """
+        targets = [d for d in self.state.deployed if component is None or d.get("name") == component]
+        if not targets:
+            raise ConfigError(f"no deployed component{' named ' + repr(component) if component else 's'} "
+                              f"in environment '{self.name}'", hint="`kuberep deploy PATH` / lab.deploy(path) first")
+        results = []
+        for d in targets:
+            names = scenarios or (d.get("test") or {}).get("scenarios") or []
+            if not names:
+                raise ConfigError(f"component '{d['name']}' declares no test scenarios",
+                                  hint="add spec.test.scenarios to its kuberep-component.yaml or pass scenarios=")
+            for s in names:
+                params = {"component": d["name"], **(parameters or {})}
+                results.append(self.run(s, parameters=params, name=f"{s}-{d['name']}"))
+        return results
 
 
 def _normalize_version(v: str | None) -> str | None:

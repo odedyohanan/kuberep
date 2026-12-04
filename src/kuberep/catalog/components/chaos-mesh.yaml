@@ -1,0 +1,48 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Component
+metadata:
+  name: chaos-mesh
+  description: Optional fault injection (NetworkChaos delay/loss, PodChaos) for real kind nodes. Used by latency-injection.
+status: experimental
+spec:
+  upstream: https://github.com/chaos-mesh/chaos-mesh
+  version: 2.8.9
+  license: Apache-2.0
+  namespace: chaos-mesh
+  install:
+    type: helm
+    repo: https://charts.chaos-mesh.org
+    chart: chaos-mesh
+    version: 2.8.9
+    release: chaos-mesh
+    timeout: 600
+    values:
+      images: {registry: ghcr.io}  # chart 2.8.9 defaults to the cr.chaos-mesh.dev proxy
+      controllerManager: {replicaCount: 1}  # chart default 3; 1 is enough for a lab
+      chaosDaemon:
+        runtime: containerd  # kind nodes run containerd, not docker
+        socketPath: /run/containerd/containerd.sock
+      dashboard: {create: false}
+      dnsServer: {create: false}  # only needed for DNSChaos
+  images:
+    - ghcr.io/chaos-mesh/chaos-mesh:v2.8.9
+    - ghcr.io/chaos-mesh/chaos-daemon:v2.8.9
+  requires_capabilities: [real-containers, real-network]
+  readiness:
+    deployments: [chaos-controller-manager]
+    crds: [networkchaos.chaos-mesh.org, podchaos.chaos-mesh.org]
+    webhooks: [chaos-mesh-controller-manager]
+    timeout: 300
+  functional_check: crds-established
+  uninstall:
+    webhook_configurations:
+      - mutating:chaos-mesh-mutation
+      - validating:chaos-mesh-validation
+      - validating:chaos-mesh-validation-auth
+    crd_groups: [chaos-mesh.org]
+    namespaces: [chaos-mesh]
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 / containerd (single node): install + NetworkChaos delay"]
+  limitations:
+    - Real nodes only; KWOK pods have no network namespace.
+    - NetworkChaos needs the sch_netem qdisc in the host (container VM) kernel.
+    - chaos-daemon is a privileged DaemonSet with host PID and the containerd socket - only install it into owned, disposable environments.

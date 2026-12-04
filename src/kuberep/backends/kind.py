@@ -150,6 +150,12 @@ class KindBackend(Backend):
         self-assign.
         """
         kube = self.kube()
+        expected = self.topology.total() + 1
+
+        # Worker Node objects can appear a few seconds after `kind create` returns (observed with
+        # kind v0.33 on a 3-node cluster), so wait for all of them before labelling.
+        kube.wait_for(f"{expected} kind node(s) to register", lambda: len(kube.nodes()) >= expected,
+                      timeout=180, interval=1.0)
         kube.kubectl("label", "nodes", "-l", f"{POOL_LABEL}=system", "--overwrite",
                      f"{NODE_KIND_LABEL}=system")
         for pool in self.topology.real_pools:
