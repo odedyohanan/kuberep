@@ -214,7 +214,7 @@ class ParameterSpec(Strict):
 
 
 class ScenarioSpec(Strict):
-    type: Literal["batch", "network", "reconciliation", "churn"]
+    type: Literal["batch", "network", "resilience", "reconciliation", "churn"]
     description: str = ""
     requires_capabilities: list[Capability] = Field(default_factory=list)
     requires_components: list[str] = Field(default_factory=list)

@@ -1,0 +1,124 @@
+# Real data-plane network scenarios (runner: kuberep/scenarios/network.py).
+# Traffic: fortio load Job -> call graph of fortio servers. Only on real containers (kind,
+# existing); a KWOK-only backend is rejected with a CapabilityError before anything runs.
+# Common parameters (identical in every scenario; YAML anchors do not cross documents):
+#   graph: client-server | chain | fanout;  services: call-graph size;  replicas: pods per service
+#   placement: any | same-node | cross-node (every hop crosses nodes; needs >= 2 schedulable nodes)
+#   qps (0 = as fast as possible), concurrency, duration_s, payload_bytes (>0 switches to POST),
+#   request_timeout_s, echo_delay (server-side delay at the leaf, e.g. "5ms"), access_log (per-request log)
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: client-server
+  description: One fortio client Job sends HTTP requests to one fortio echo service at a fixed QPS.
+status: experimental
+spec:
+  type: network
+  requires_capabilities: [real-network, real-containers]
+  parameters:
+    graph: {type: str, default: client-server, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 1, minimum: 1, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: any, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 100, minimum: 0, maximum: 20000, description: "0 = max speed"}
+    concurrency: {type: int, default: 4, minimum: 1, maximum: 256}
+    duration_s: {type: float, default: 30, minimum: 1, maximum: 3600}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 262144}
+    request_timeout_s: {type: float, default: 3, minimum: 0.1}
+    echo_delay: {type: str, default: "0", description: "fortio echo delay at the leaf, e.g. 5ms"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: false}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+  expected_observations: [all requests answered with HTTP 200, latency percentiles from real requests]
+  completion: the load Job finishes and its fortio JSON result is parsed
+  timeout: 600
+  metrics: [request_rate_actual_rps, requests_successful, requests_failed, error_codes, latency_p50_ms,
+            latency_p95_ms, latency_p99_ms, latency_max_ms, throughput_success_rps, hops_cross_node]
+  smoke: {qps: 50, concurrency: 2, duration_s: 5}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: microservice-chain
+  description: Client -> svc0 -> svc1 -> ... -> svcN-1 call chain (each inner hop is a fortio multi-proxy).
+status: experimental
+spec:
+  type: network
+  requires_capabilities: [real-network, real-containers]
+  parameters:
+    graph: {type: str, default: chain, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 4, minimum: 1, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: any, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 100, minimum: 0, maximum: 20000, description: "0 = max speed"}
+    concurrency: {type: int, default: 4, minimum: 1, maximum: 256}
+    duration_s: {type: float, default: 30, minimum: 1, maximum: 3600}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 262144}
+    request_timeout_s: {type: float, default: 3, minimum: 0.1}
+    echo_delay: {type: str, default: "0", description: "fortio echo delay at the leaf, e.g. 5ms"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: false}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+  expected_observations: [requests traverse every service; latency grows with chain length]
+  completion: the load Job finishes and its fortio JSON result is parsed
+  timeout: 600
+  metrics: [request_rate_actual_rps, requests_successful, latency_p50_ms, latency_p99_ms, hops_cross_node]
+  smoke: {services: 3, qps: 50, concurrency: 2, duration_s: 5}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: microservice-fanout
+  description: Client -> svc0, which calls svc1..svcN-1 in parallel for every request.
+status: experimental
+spec:
+  type: network
+  requires_capabilities: [real-network, real-containers]
+  parameters:
+    graph: {type: str, default: fanout, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 4, minimum: 2, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: any, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 100, minimum: 0, maximum: 20000, description: "0 = max speed"}
+    concurrency: {type: int, default: 4, minimum: 1, maximum: 256}
+    duration_s: {type: float, default: 30, minimum: 1, maximum: 3600}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 262144}
+    request_timeout_s: {type: float, default: 3, minimum: 0.1}
+    echo_delay: {type: str, default: "0", description: "fortio echo delay at the leaf, e.g. 5ms"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: false}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+  expected_observations: [entry latency is bounded by the slowest downstream call]
+  completion: the load Job finishes and its fortio JSON result is parsed
+  timeout: 600
+  metrics: [request_rate_actual_rps, requests_successful, latency_p50_ms, latency_p99_ms]
+  smoke: {services: 3, qps: 50, concurrency: 2, duration_s: 5}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: cross-node
+  description: Client-server traffic with client and server pinned to different nodes (every hop crosses nodes).
+status: experimental
+spec:
+  type: network
+  requires_capabilities: [real-network, real-containers]
+  parameters:
+    graph: {type: str, default: client-server, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 1, minimum: 1, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: cross-node, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 100, minimum: 0, maximum: 20000, description: "0 = max speed"}
+    concurrency: {type: int, default: 4, minimum: 1, maximum: 256}
+    duration_s: {type: float, default: 30, minimum: 1, maximum: 3600}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 262144}
+    request_timeout_s: {type: float, default: 3, minimum: 0.1}
+    echo_delay: {type: str, default: "0", description: "fortio echo delay at the leaf, e.g. 5ms"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: false}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+  expected_observations: [hops_cross_node equals the number of hops; compare with placement=same-node]
+  completion: the load Job finishes and its fortio JSON result is parsed
+  timeout: 600
+  metrics: [hops_cross_node, latency_p50_ms, latency_p99_ms, request_rate_actual_rps]
+  smoke: {qps: 50, concurrency: 2, duration_s: 5}
