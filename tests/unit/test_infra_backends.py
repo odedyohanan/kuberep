@@ -145,4 +145,3 @@ def test_cli_destructive_commands_need_explicit_env(isolated_home: Path) -> None
         assert "--env" in proc.stderr
 
 
-from infra_fixtures import isolated_home  # noqa: E402,F401

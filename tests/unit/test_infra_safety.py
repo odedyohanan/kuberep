@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 import pytest
+from infra_fixtures import local_kubeconfig
 
 from kuberep import tools
 from kuberep.errors import SafetyError
@@ -117,4 +118,3 @@ def test_cluster_prefix_enforced(tmp_path: Path) -> None:
             cls(st, TopologySpec(pools=[]))
 
 
-from infra_fixtures import isolated_home, local_kubeconfig  # noqa: E402,F401
