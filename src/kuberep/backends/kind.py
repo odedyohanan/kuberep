@@ -150,7 +150,7 @@ class KindBackend(Backend):
         self-assign.
         """
         kube = self.kube()
-        expected = self.topology.total() + 1
+        expected = sum(p.count for p in self.topology.real_pools) + 1  # real kind nodes only (hybrid)
 
         # Worker Node objects can appear a few seconds after `kind create` returns (observed with
         # kind v0.33 on a 3-node cluster), so wait for all of them before labelling.
