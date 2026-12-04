@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import random
+import re
+import socket
 from pathlib import Path
 
 from .. import tools
@@ -14,6 +17,27 @@ from .hybrid import kwok_stage_files
 
 def _digest(paths: list[Path]) -> dict[str, str | None]:
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None for p in paths}
+
+
+def docker_published_ports() -> set[int]:
+    """Host ports published by any running container (kwokctl's own free-port probe misses these when
+    the container runtime publishes ports inside a VM, e.g. Docker Desktop)."""
+    proc = tools.run(["docker", "ps", "--format", "{{.Ports}}"], check=False, quiet=True)
+    return {int(m) for m in re.findall(r":(\d+)->", proc.stdout or "")}
+
+
+def free_apiserver_port(lo: int = 32000, hi: int = 32700) -> int:
+    used = docker_published_ports()
+    for port in random.Random().sample(range(lo, hi), hi - lo):
+        if port in used:
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        return port
+    raise CommandError(["pick-port"], 1, f"no free host port in {lo}-{hi}")
 
 
 class KwokBackend(Backend):
@@ -58,7 +82,8 @@ class KwokBackend(Backend):
 
     def create(self) -> None:
         if not self.exists():
-            args = ["create", "cluster", "--runtime", "docker", "--wait", "5m", "--kubeconfig", ""]
+            args = ["create", "cluster", "--runtime", "docker", "--wait", "5m", "--kubeconfig", "",
+                    "--kube-apiserver-port", str(free_apiserver_port())]
             for f in kwok_stage_files():
                 args += ["--config", str(f)]
             if self.kubernetes_version:
@@ -83,7 +108,12 @@ class KwokBackend(Backend):
         if not self.exists():
             return
         try:
-            self._kwokctl("delete", "cluster", "--kubeconfig", "")
+            # kwokctl 0.8 rejects `delete --kubeconfig ""` ("empty path"); give it a scratch file so the
+            # default kubeconfig is never touched
+            scratch = self.state.dir / "kwokctl-delete-kubeconfig.yaml"
+            scratch.parent.mkdir(parents=True, exist_ok=True)
+            scratch.write_text("apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n")
+            self._kwokctl("delete", "cluster", "--kubeconfig", str(scratch))
         except CommandError:
             if self.exists():
                 raise
