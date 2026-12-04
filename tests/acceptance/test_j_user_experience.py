@@ -99,7 +99,9 @@ def test_j_readme_walkthrough(kuberep: Kuberep) -> None:
     }
     friction: list[str] = []
     for c in cmds:
-        args = c[1:]
+        # the README runs from the repository root (`cd kuberep`); this harness runs in a temp workdir
+        args = [str(REPO_ROOT / a.removeprefix("./")) if a.removeprefix("./").startswith("examples/") else a
+                for a in c[1:]]
         if not args or args[0] in {"compare"}:  # compare --profile would create a 2nd cluster
             continue
         if args[0] == "up":
