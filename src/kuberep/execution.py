@@ -287,7 +287,8 @@ def execute(
                                   profile=lab.profile.metadata.name, stack=lab.state.stack,
                                   status="failed", started=started, ended=started)
         result.inputs = {"seed": seed, "parameters": params, "inputs_fingerprint": inputs_fingerprint,
-                         "switch_strategy": getattr(lab, "_last_switch", None)}
+                         "switch_strategy": getattr(lab, "_last_switch", None),
+                         "workload_source": workload_source, "trace": trace, "workload_file": workload_file}
         active_collectors = [COLLECTORS[n]() for n in collector_names]
         interrupted = False
         run_objects: set[str] | None = None
