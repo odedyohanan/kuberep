@@ -326,6 +326,7 @@ class Lab:
                 hint="e.g. real network measurements need real containers (kind/hybrid), not KWOK-only",
             )
         params = sc.resolve_parameters(parameters, smoke=smoke)
+        workload_source, trace = self._resolve_trace(sc, params, workload_source, trace)
         for c in sc.spec.requires_components:
             if c not in self.state.components:
                 raise ConfigError(f"scenario '{scenario}' requires component '{c}'",
@@ -359,7 +360,8 @@ class Lab:
             out = runner.run(ctx)
             result.status, result.metrics, result.error = out.status, out.metrics, out.error
             result.semantic_notes, result.limitations = out.semantic_notes, out.limitations
-            result.inputs = {**out.inputs, "parameters": params, "switch_strategy": getattr(self, "_last_switch", None)}
+            result.inputs = {**out.inputs, "parameters": params, "switch_strategy": getattr(self, "_last_switch", None),
+                             "workload_source": workload_source, "trace": trace}
             result.details = out.details
         except KeyboardInterrupt:
             interrupted = True
@@ -385,6 +387,26 @@ class Lab:
         if interrupted:
             raise KeyboardInterrupt
         return result
+
+    def _resolve_trace(self, sc: Any, params: dict[str, Any], source: str,
+                       trace: str | None) -> tuple[str, str | None]:
+        """Reconcile ``workload_source``/``trace`` with a scenario ``trace`` parameter and fail early
+        (before touching the cluster) if the trace is unknown or a remote trace is not fetched."""
+        if trace and "trace" in sc.spec.parameters:
+            params["trace"] = trace
+        if source == "trace" and not trace:
+            trace = params.get("trace")
+        elif source == "synthetic" and params.get("trace"):
+            source, trace = "trace", str(params["trace"])
+        if source == "trace":
+            if sc.spec.type != "batch":
+                raise ConfigError(f"scenario '{sc.metadata.name}' (type {sc.spec.type}) cannot replay traces")
+            if not trace:
+                raise ConfigError("workload source 'trace' requires a trace name", hint="kuberep traces list")
+            from .traces import store
+
+            store.require_local(self.catalog.trace(trace), self.catalog.trace_dirs.get(trace))
+        return source, trace
 
     def _write_context_artifacts(self, art: ArtifactWriter, scenario: str, params: dict[str, Any],
                                  seed: int | None, effective: dict[str, Any] | None, source: str,

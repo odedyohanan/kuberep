@@ -23,6 +23,7 @@ from ..config import (
     Topology,
     TopologyRef,
     TopologySpec,
+    Trace,
     apply_topology_parameters,
     deep_merge,
     parse,
@@ -30,7 +31,8 @@ from ..config import (
 from ..errors import CatalogError, ConfigError
 
 BUILTIN = Path(__file__).parent
-SUBDIRS = {"Profile": "profiles", "Topology": "topologies", "Component": "components", "Scenario": "scenarios"}
+SUBDIRS = {"Profile": "profiles", "Topology": "topologies", "Component": "components", "Scenario": "scenarios",
+           "Trace": "traces"}
 
 
 def load_yaml(path: Path) -> list[dict[str, Any]]:
@@ -47,6 +49,8 @@ class Catalog:
     topologies: dict[str, Topology] = field(default_factory=dict)
     components: dict[str, Component] = field(default_factory=dict)
     scenarios: dict[str, Scenario] = field(default_factory=dict)
+    traces: dict[str, Trace] = field(default_factory=dict)
+    trace_dirs: dict[str, Path] = field(default_factory=dict)  # trace name -> dir of its YAML (bundled files)
     sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> file
 
     @classmethod
@@ -63,6 +67,8 @@ class Catalog:
                     for doc in load_yaml(f):
                         obj = parse(doc, f"{sub}/{f.name}", expect=kind)
                         cat._add(obj, f"{sub}/{f.name}")
+                        if kind == "Trace":
+                            cat.trace_dirs[obj.metadata.name] = f.parent
         return cat
 
     def _add(self, obj: Any, src: str) -> None:
@@ -71,6 +77,7 @@ class Catalog:
             "Topology": self.topologies,
             "Component": self.components,
             "Scenario": self.scenarios,
+            "Trace": self.traces,
         }[obj.kind]
         table[obj.metadata.name] = obj
         self.sources[f"{obj.kind}/{obj.metadata.name}"] = src
@@ -95,6 +102,9 @@ class Catalog:
 
     def scenario(self, name: str) -> Scenario:
         return self._get(self.scenarios, "scenario", name)
+
+    def trace(self, name: str) -> Trace:
+        return self._get(self.traces, "trace", name)
 
     # ----------------------------------------------------------- resolution
 
@@ -167,6 +177,9 @@ class Catalog:
             for dep in c.spec.depends_on + c.spec.conflicts:
                 if dep not in self.components:
                     problems.append(f"component {c.metadata.name}: unknown reference '{dep}'")
+        from ..traces import validate_traces
+
+        problems += validate_traces(self)
         return problems
 
 
