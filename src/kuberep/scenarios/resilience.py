@@ -158,12 +158,11 @@ class ResilienceRunner(NetworkRunner):
 
     def inject(self, ctx: RunContext, s: dict[str, Any], d: Deployment, client_pod: Any) -> dict[str, Any]:
         target = resolve_target(d.nodes, s["target"])
-        side: dict[str, Any] = {"target": target.logical, "fault": s["fault"]}
+        t_load_seen = time.time()
+        side: dict[str, Any] = {"target": target.logical, "fault": s["fault"], "load_seen_host": t_load_seen}
         if ctx.backend is not None and getattr(ctx.backend, "NAME", "") in ("kind", "hybrid") \
                 and client_pod.spec.node_name:
             side["clock"] = estimate_clock_offset(client_pod.spec.node_name)
-        t_load_seen = time.time()
-        side["load_seen_host"] = t_load_seen
         due = t_load_seen + s["fault_at_s"]
         while time.time() < due:
             time.sleep(min(0.05, max(0.0, due - time.time())))
