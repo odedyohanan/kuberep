@@ -1,0 +1,89 @@
+# Declarative reconciliation test for the greeting-operator, executed by KubeREP's `reconciliation`
+# scenario runner (scenarios controller-reconciliation / controller-restart-recovery).
+# Schema: `kuberep schema ReconciliationTest`. Field paths are dotted (status.ready, data.message);
+# "$generation" is the object's current metadata.generation; {$contains: s}, {$exists: bool},
+# {$ne: v}, {$regex: r} are matchers. Every step waits until all its expectations hold, and the
+# time from the API write returning to that moment is the step's measured latency.
+apiVersion: kuberep.dev/v1alpha1
+kind: ReconciliationTest
+resource:            # object under test; created in the run namespace and labelled with the run id
+  apiVersion: demo.kuberep.dev/v1alpha1
+  kind: Greeting
+  metadata: {name: hello}
+  spec: {name: World, greeting: Hello}
+dependents:          # objects the controller is expected to manage (namespace = run namespace)
+  configmap: {apiVersion: v1, kind: ConfigMap, name: greeting-hello}
+suites:
+  default: [create, modify, self-heal-delete, self-heal-drift, invalid-spec, recover-from-error,
+            restart-controller, modify-after-restart, delete]
+  restart-recovery: [create, restart-controller, modify-after-restart, stop-controller, modify-while-down,
+                     start-controller, delete]
+steps:
+  - name: create
+    action: create
+    expect:
+      - {target: resource, fields: {status.ready: true, status.observedGeneration: $generation}}
+      - {target: configmap, fields: {data.message: "Hello, World!", data.observedGeneration: $generation}}
+  - name: modify
+    action: patch
+    patch: {spec: {greeting: Hi}}
+    expect:
+      - {target: configmap, fields: {data.message: "Hi, World!"}}
+      - {target: resource, fields: {status.observedGeneration: $generation, status.message: "Hi, World!"}}
+  - name: self-heal-delete
+    description: delete the owned ConfigMap; the controller must re-create it
+    action: delete-dependent
+    target: configmap
+    expect:
+      - {target: configmap, fields: {data.message: "Hi, World!"}}
+  - name: self-heal-drift
+    description: tamper with the owned ConfigMap; the controller must restore the desired data
+    action: patch-dependent
+    target: configmap
+    patch: {data: {message: tampered}}
+    expect:
+      - {target: configmap, fields: {data.message: "Hi, World!"}}
+  - name: invalid-spec
+    description: induced reconciliation failure - the controller must report it in status, not crash
+    action: patch
+    failure: true
+    patch: {spec: {name: "R2-D2"}}
+    expect:
+      - target: resource
+        fields: {status.ready: false, status.error: {$contains: invalid spec.name}, status.observedGeneration: $generation}
+      - {target: configmap, fields: {data.message: "Hi, World!"}}
+  - name: recover-from-error
+    action: patch
+    patch: {spec: {name: Kubernetes}}
+    expect:
+      - {target: resource, fields: {status.ready: true, status.error: {$exists: false}, status.observedGeneration: $generation}}
+      - {target: configmap, fields: {data.message: "Hi, Kubernetes!"}}
+  - name: restart-controller
+    description: delete the controller pod(s); a new pod must become ready and keep the state converged
+    action: restart-controller
+    expect:
+      - {target: resource, fields: {status.ready: true}}
+  - name: modify-after-restart
+    action: patch
+    patch: {spec: {name: Again, greeting: Welcome back}}
+    expect:
+      - {target: configmap, fields: {data.message: "Welcome back, Again!"}}
+      - {target: resource, fields: {status.observedGeneration: $generation}}
+  - name: stop-controller
+    action: stop-controller
+  - name: modify-while-down
+    description: desired state changes while no controller runs (nothing to wait for yet)
+    action: patch
+    patch: {spec: {greeting: Missed you}}
+  - name: start-controller
+    description: the restarted controller must catch up with the change it missed
+    action: start-controller
+    expect:
+      - {target: configmap, fields: {data.message: "Missed you, Again!"}}
+      - {target: resource, fields: {status.observedGeneration: $generation}}
+  - name: delete
+    description: delete the custom resource; owned objects must be garbage-collected
+    action: delete
+    expect:
+      - {target: resource, exists: false}
+      - {target: configmap, exists: false}
