@@ -203,7 +203,7 @@ done and is reported separately.
 
 Other runners: `network` and `resilience` return `succeeded`, or `failed` when the load generator
 completed zero requests; their wait timeouts raise `ExperimentTimeout`, which ends the run as
-`failed`. `reconciliation` returns `timeout` when the scenario timeout is reached before a step, and
+`timeout`. `reconciliation` returns `timeout` when the scenario timeout is reached before a step, and
 `failed` when a step fails.
 
 Result status (`ExperimentResult.status`, `src/kuberep/results.py`) is the runner's status, or

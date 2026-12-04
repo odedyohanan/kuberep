@@ -257,8 +257,9 @@ A Scenario's `spec.type` selects a runner class from `RUNNERS`. The contract is
   interrupt. Override it (and call `super().cleanup(ctx)`) for extra resources.
 
 The Lab handles the rest: capability and component checks, parameter validation, the environment
-lock, artifacts, diagnostics on failure and the result. An exception derived from `KubeREPError`
-ends the run as `failed` with its message; any other exception too, with its type name.
+lock, artifacts, diagnostics on failure and the result. `ExperimentTimeout` (or
+`TimeoutError`) ends the run as `timeout`; any other `KubeREPError` as `failed` with its message;
+any other exception as `failed` with its type name.
 
 Every module in `src/kuberep/scenarios/` except `base` is imported when the package is imported, so
 in-tree runners register themselves by being placed there.
