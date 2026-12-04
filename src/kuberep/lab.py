@@ -329,6 +329,26 @@ class Lab:
                        workload_source=workload_source, trace=trace, workload_file=workload_file,
                        reset_before_run=reset_before_run, name=name, collectors=collectors, experiment=experiment)
 
+    def _resolve_trace(self, sc: Any, params: dict[str, Any], source: str,
+                       trace: str | None) -> tuple[str, str | None]:
+        """Reconcile ``workload_source``/``trace`` with a scenario ``trace`` parameter and fail early
+        (before touching the cluster) if the trace is unknown or a remote trace is not fetched."""
+        if trace and "trace" in sc.spec.parameters:
+            params["trace"] = trace
+        if source == "trace" and not trace:
+            trace = params.get("trace")
+        elif source == "synthetic" and params.get("trace"):
+            source, trace = "trace", str(params["trace"])
+        if source == "trace":
+            if sc.spec.type != "batch":
+                raise ConfigError(f"scenario '{sc.metadata.name}' (type {sc.spec.type}) cannot replay traces")
+            if not trace:
+                raise ConfigError("workload source 'trace' requires a trace name", hint="kuberep traces list")
+            from .traces import store
+
+            store.require_local(self.catalog.trace(trace), self.catalog.trace_dirs.get(trace))
+        return source, trace
+
     def compare(self, stacks: list[str], scenario: str, *, seed: int | None = None,
                 parameters: dict[str, Any] | None = None, smoke: bool = False,
                 strategy: str = "in-place", timeout: float | None = None,
