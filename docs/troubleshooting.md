@@ -153,10 +153,10 @@ Python downloads (`kuberep traces fetch`) honour `SSL_CERT_FILE` / `SSL_CERT_DIR
 ## KWOK port conflicts
 
 The `kwok` backend runs a standalone kwokctl cluster whose API server is published on a host port.
-KubeREP picks a random free port in 32000-32699 and passes it as `--kube-apiserver-port`. It skips
-ports published by running containers (`docker ps`) and ports it cannot bind on 127.0.0.1, because
-kwokctl's own probe misses ports a VM-based runtime publishes. If no port is free the command fails
-with `no free host port in 32000-32700`.
+KubeREP asks the OS for a free port on 127.0.0.1, skips ports published by any container (running or
+stopped; `docker ps -a`), passes it as `--kube-apiserver-port`, and publishes it on 127.0.0.1 only.
+After creation it checks that the kubeconfig points at a port this cluster's API server container
+publishes; if not, the environment is refused rather than talking to someone else's cluster.
 
 If `kuberep up` still fails on a port (another process grabbed it between the check and kwokctl's
 start), KubeREP destroys the half-created environment; run `kuberep up` again to get another random
