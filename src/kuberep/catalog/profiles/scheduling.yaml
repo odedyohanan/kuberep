@@ -1,0 +1,60 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: scheduler-large-scale
+  description: Large virtual node fleets on a standalone KWOK control plane for scheduler and control-plane experiments.
+status: experimental
+spec:
+  backend: kwok
+  intended_use: Scheduling latency/throughput and control-plane behaviour at node counts a laptop cannot run for real.
+  topology:
+    profile: large-virtual-fleet
+    parameters: {fleet.count: 50}
+  scheduling_stack: default
+  supported_stacks: [default]
+  scenarios: [scale-arrivals, homogeneous-batch, batch-burst, resource-exhaustion, priority-competition]
+  workload_sources: [synthetic, trace]
+  collectors: [kubernetes-events, scheduling-metrics]
+  reset_strategy: namespace
+  limitations:
+    - Nodes are KWOK virtual nodes; no container ever runs. Pod completion is simulated from declared durations.
+    - Only the default kube-scheduler is supported here; Volcano/Kueue controllers need real nodes (use batch-scheduling).
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: batch-scheduling
+  description: Batch admission and placement experiments with switchable scheduling stacks (default, Volcano, Kueue).
+status: experimental
+spec:
+  backend: hybrid
+  intended_use: Compare queueing, admission and gang semantics across stacks on identical virtual topology and workload.
+  topology: {profile: batch-cluster}
+  scheduling_stack: default
+  supported_stacks: [default, volcano, kueue]
+  scenarios: [batch-burst, homogeneous-batch, mixed-job-sizes, priority-competition, resource-exhaustion]
+  workload_sources: [synthetic, trace]
+  collectors: [kubernetes-events, scheduling-metrics]
+  reset_strategy: namespace
+  limitations:
+    - Workload pods run on KWOK virtual nodes (simulated execution); stack controllers run as real pods on the kind node.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: gpu-scheduling
+  description: GPU scheduling experiments on heterogeneous virtual GPU fleets - no physical GPU required.
+status: experimental
+spec:
+  backend: hybrid
+  intended_use: GPU placement, fragmentation and queueing experiments across stacks.
+  topology: {profile: heterogeneous-gpu}
+  scheduling_stack: default
+  supported_stacks: [default, volcano, kueue]
+  scenarios: [mixed-gpu-jobs, gpu-fragmentation, batch-burst]
+  workload_sources: [synthetic, trace]
+  collectors: [kubernetes-events, scheduling-metrics]
+  reset_strategy: namespace
+  limitations:
+    - GPUs exist only as advertised extended resources (nvidia.com/gpu) on KWOK nodes. No device plugin, no GPU
+      execution, no MIG/topology-aware sharing. Reported GPU numbers are allocations, never utilization.

@@ -1,0 +1,123 @@
+"""Thin, logged wrappers around external executables (kind, kwokctl, kubectl, helm, docker).
+
+Every command executed is appended to a command journal so users can inspect exactly what
+KubeREP did (transparency principle).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import subprocess
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .errors import CommandError, PrerequisiteError
+
+log = logging.getLogger("kuberep.tools")
+
+INSTALL_HINTS = {
+    "docker": "install Docker Desktop, Colima or another Docker-compatible runtime and start it",
+    "kind": "https://kind.sigs.k8s.io/docs/user/quick-start/#installation (e.g. `brew install kind`)",
+    "kwokctl": "https://kwok.sigs.k8s.io/docs/user/installation/ (e.g. `brew install kwok`)",
+    "kubectl": "https://kubernetes.io/docs/tasks/tools/ (e.g. `brew install kubectl`)",
+    "helm": "https://helm.sh/docs/intro/install/ (e.g. `brew install helm`)",
+}
+
+
+@dataclass
+class CommandJournal:
+    """Append-only record of executed commands for the current environment/experiment."""
+
+    path: Path | None = None
+    entries: list[dict] = field(default_factory=list)
+
+    def record(self, cmd: Sequence[str], rc: int, seconds: float) -> None:
+        entry = {"ts": time.time(), "cmd": [redact(c) for c in cmd], "rc": rc, "seconds": round(seconds, 3)}
+        self.entries.append(entry)
+        if self.path is not None:
+            import json
+
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a") as fh:
+                fh.write(json.dumps(entry) + "\n")
+
+
+_journal = CommandJournal()
+
+
+def redact(text: str) -> str:
+    """Replace the user's home directory with '~' so artifacts never leak local paths/usernames."""
+    home = str(Path.home())
+    return text.replace(home, "~") if home and home != "/" else text
+
+
+def set_journal(path: Path | None) -> None:
+    _journal.path = path
+
+
+def which(tool: str) -> str | None:
+    return shutil.which(tool)
+
+
+def require(tool: str) -> str:
+    path = which(tool)
+    if path is None:
+        raise PrerequisiteError(f"required tool '{tool}' not found on PATH", hint=INSTALL_HINTS.get(tool))
+    return path
+
+
+def run(
+    cmd: Sequence[str],
+    *,
+    check: bool = True,
+    timeout: float | None = 600,
+    input: str | None = None,
+    env: dict[str, str] | None = None,
+    quiet: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    """Run a command, capture output, journal it, raise CommandError on failure."""
+    require(cmd[0])
+    full_env = os.environ.copy()
+    if env:
+        full_env.update(env)
+    if not quiet:
+        log.info("$ %s", " ".join(cmd))
+    start = time.monotonic()
+    try:
+        proc = subprocess.run(
+            list(cmd), capture_output=True, text=True, timeout=timeout, input=input, env=full_env
+        )
+    except subprocess.TimeoutExpired as exc:
+        _journal.record(cmd, -1, time.monotonic() - start)
+        raise CommandError(list(cmd), -1, f"timed out after {timeout}s") from exc
+    _journal.record(cmd, proc.returncode, time.monotonic() - start)
+    if check and proc.returncode != 0:
+        raise CommandError(list(cmd), proc.returncode, proc.stderr, proc.stdout)
+    return proc
+
+
+def tool_version(tool: str) -> str | None:
+    """Best-effort version string of an installed tool (None if missing/unknown)."""
+    args = {
+        "kind": ["kind", "version"],
+        "kwokctl": ["kwokctl", "--version"],
+        "kubectl": ["kubectl", "version", "--client", "-o", "yaml"],
+        "helm": ["helm", "version", "--short"],
+        "docker": ["docker", "version", "--format", "{{.Server.Version}}"],
+    }.get(tool, [tool, "--version"])
+    if which(tool) is None:
+        return None
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = (proc.stdout or proc.stderr).strip()
+    if tool == "kubectl":
+        for line in out.splitlines():
+            if "gitVersion" in line:
+                return line.split(":", 1)[1].strip()
+    return out.splitlines()[0] if out and proc.returncode == 0 else None

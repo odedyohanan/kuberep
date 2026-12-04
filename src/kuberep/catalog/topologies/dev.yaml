@@ -1,0 +1,17 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: single-node-dev
+  description: One kind control-plane node that also runs workloads. Lightest real cluster.
+spec:
+  pools: []
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: three-node-dev
+  description: kind control plane + 2 real workers in two zones (cross-node networking).
+spec:
+  pools:
+    - {name: worker-a, kind: real, count: 1, zone: zone-a}
+    - {name: worker-b, kind: real, count: 1, zone: zone-b}

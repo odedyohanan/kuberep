@@ -1,0 +1,74 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: homogeneous-cpu
+  description: Identical virtual CPU nodes (KWOK). Parameter example "cpu.count=50".
+spec:
+  pools:
+    - {name: cpu, kind: virtual, count: 10, cpu: "16", memory: 64Gi, pods: 110}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: heterogeneous-cpu
+  description: Small, medium and large-memory virtual nodes.
+spec:
+  pools:
+    - {name: small, kind: virtual, count: 6, cpu: "4", memory: 16Gi}
+    - {name: medium, kind: virtual, count: 4, cpu: "16", memory: 64Gi}
+    - {name: highmem, kind: virtual, count: 2, cpu: "16", memory: 256Gi}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: large-virtual-fleet
+  description: Large homogeneous virtual fleet for control-plane / scheduler scale tests. Default 100 nodes.
+spec:
+  pools:
+    - {name: fleet, kind: virtual, count: 100, cpu: "32", memory: 128Gi, pods: 110}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: multi-zone
+  description: Virtual nodes spread over three zones.
+spec:
+  pools:
+    - {name: zone-a, kind: virtual, count: 4, cpu: "8", memory: 32Gi, zone: zone-a}
+    - {name: zone-b, kind: virtual, count: 4, cpu: "8", memory: 32Gi, zone: zone-b}
+    - {name: zone-c, kind: virtual, count: 4, cpu: "8", memory: 32Gi, zone: zone-c}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: tainted-batch
+  description: General nodes plus batch-only nodes tainted dedicated=batch:NoSchedule.
+spec:
+  pools:
+    - {name: general, kind: virtual, count: 4, cpu: "8", memory: 32Gi}
+    - name: batch
+      kind: virtual
+      count: 6
+      cpu: "16"
+      memory: 64Gi
+      labels: {workload: batch}
+      taints: [{key: dedicated, value: batch, effect: NoSchedule}]
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: batch-cluster
+  description: Virtual batch nodes for queue/gang experiments (sized so contention appears quickly).
+spec:
+  pools:
+    - {name: batch, kind: virtual, count: 4, cpu: "8", memory: 32Gi}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: mixed-workload
+  description: Mixed CPU and GPU virtual nodes.
+spec:
+  pools:
+    - {name: cpu, kind: virtual, count: 6, cpu: "16", memory: 64Gi}
+    - {name: gpu, kind: virtual, count: 2, cpu: "32", memory: 256Gi, gpus: 8, gpu_model: A100}
