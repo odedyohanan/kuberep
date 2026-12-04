@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -109,7 +110,9 @@ class KwokBackend(Backend):
     def create(self) -> None:
         if not self.exists():
             port = docker.free_host_port()
-            args = ["create", "cluster", "--runtime", "docker", "--wait", "5m",
+            # No --wait: kwokctl's wait exits 0 even after 5 minutes of a crash-looping apiserver.
+            # KubeREP polls the apiserver itself and fails fast (wait_apiserver).
+            args = ["create", "cluster", "--runtime", "docker",
                     "--kubeconfig", self._scratch_kubeconfig,
                     "--kube-apiserver-port", str(port)]
             for f in kwok_stage_files():
@@ -120,21 +123,41 @@ class KwokBackend(Backend):
             raise SafetyError("kwokctl did not produce a cluster kubeconfig in the KubeREP work directory")
         self.kubeconfig.write_text(src.read_text())
         assert_local_cluster(self.kubeconfig)
-        self.assert_apiserver_running()
+        self.wait_apiserver()
         self.assert_owns_api_port()
 
-    def assert_apiserver_running(self) -> None:
-        """kwokctl ``create --wait`` exits 0 even if the apiserver never came up; check explicitly."""
+    def wait_apiserver(self, timeout: float = 300) -> float:
+        """Wait until the apiserver answers; fail fast (with a diagnosis) if its container crash-loops."""
+        from ..kube import Kube
+
         apiserver = f"kwok-{self._short}-kube-apiserver"
-        proc = tools.run(["docker", "inspect", "--format", "{{.State.Status}} {{.RestartCount}}", apiserver],
-                         check=False, quiet=True)
-        status = proc.stdout.strip()
-        if proc.returncode != 0 or not status.startswith("running"):
-            logs = tools.run(["docker", "logs", "--tail", "5", apiserver], check=False, quiet=True)
-            raise KubeREPError(
-                f"kwok apiserver container {apiserver} is not running ({status or 'missing'})",
-                hint="last log lines:\n" + (logs.stderr or logs.stdout).strip()[-800:],
-            )
+        start = time.monotonic()
+        while True:
+            proc = tools.run(["docker", "inspect", "--format", "{{.State.Status}} {{.RestartCount}}", apiserver],
+                             check=False, quiet=True)
+            status, _, restarts = proc.stdout.strip().partition(" ")
+            if proc.returncode != 0 or status in ("exited", "dead") or int(restarts or 0) >= 3:
+                self._fail_apiserver(apiserver, proc.stdout.strip() or "missing")
+            if status == "running":
+                try:
+                    Kube(self.kubeconfig).server_version()
+                    return time.monotonic() - start
+                except Exception:  # noqa: BLE001 - not serving yet
+                    pass
+            if time.monotonic() - start > timeout:
+                self._fail_apiserver(apiserver, f"not serving after {timeout:.0f}s ({status})")
+            time.sleep(2)
+
+    def _fail_apiserver(self, apiserver: str, status: str) -> None:
+        logs = tools.run(["docker", "logs", "--tail", "5", apiserver], check=False, quiet=True)
+        text = (logs.stderr or logs.stdout).strip()
+        hint = "last log lines:\n" + text[-800:]
+        if "is a directory" in text or "no such file" in text.lower():
+            hint = (f"the KubeREP state directory ({self.state.dir.parent.name}/...) is not shared with the Docker "
+                    "VM, so kwokctl's bind-mounted certificates appear empty inside the containers. Put "
+                    "KUBEREP_HOME under a directory the VM mounts (Colima/Docker Desktop: your home directory). "
+                    + hint)
+        raise KubeREPError(f"kwok apiserver container {apiserver} is not healthy ({status})", hint=hint)
 
     def assert_owns_api_port(self) -> None:
         """The kubeconfig must point at the port published by this cluster's own apiserver."""
