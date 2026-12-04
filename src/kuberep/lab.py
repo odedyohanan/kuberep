@@ -18,6 +18,7 @@ Lifecycle levels (narrowest first):
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import time
 from pathlib import Path
@@ -60,6 +61,8 @@ class Lab:
             topology = TopologyRef.model_validate(topology)
         self.topology: TopologySpec = self.catalog.resolve_topology(self.profile.spec.topology, topology)
         self.kubernetes_version = kubernetes_version or self.profile.spec.kubernetes_version
+        if self.kubernetes_version and not re.fullmatch(r"v?\d+\.\d+(\.\d+)?", self.kubernetes_version):
+            raise ConfigError(f"invalid Kubernetes version '{self.kubernetes_version}'", hint="e.g. v1.33.1")
         self.persistent = persistent
         self.results_dir = Path(results_dir)
         backend_name = self.profile.spec.backend
@@ -119,8 +122,18 @@ class Lab:
             raise CapabilityError("backend 'kind' cannot host virtual pools", hint="use backend 'hybrid'")
         if self.backend_name == "kwok" and self.topology.real_pools:
             raise CapabilityError("backend 'kwok' cannot host real pools", hint="use backend 'hybrid'")
+        if self.backend_name == "kwok" and self.topology.total() == 0:
+            raise ConfigError("a KWOK-only environment needs at least one virtual node")
         if spec.scheduling_stack:
             get_stack(spec.scheduling_stack)
+
+    def check_stack(self, name: str) -> None:
+        """Validate a stack name against the registry and this profile (no cluster access)."""
+        get_stack(name)
+        supported = self.profile.spec.supported_stacks
+        if supported and name not in supported:
+            raise ConfigError(f"profile '{self.profile.metadata.name}' does not support stack '{name}'",
+                              hint=f"supported: {', '.join(supported)}")
 
     # ------------------------------------------------------------------ properties
 
@@ -260,11 +273,8 @@ class Lab:
         recreate: destroy and re-create the whole environment from the same profile first
                   (strongest isolation; slower).
         """
+        self.check_stack(name)
         stack = get_stack(name)
-        supported = self.profile.spec.supported_stacks
-        if supported and name not in supported:
-            raise ConfigError(f"profile '{self.profile.metadata.name}' does not support stack '{name}'",
-                              hint=f"supported: {', '.join(supported)}")
         for c in stack.COMPONENTS:
             comp_mod.check_capabilities(self.catalog.component(c), self.capabilities)
         if strategy == "recreate":

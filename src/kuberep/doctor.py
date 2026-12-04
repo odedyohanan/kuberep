@@ -91,7 +91,7 @@ def run_doctor() -> dict[str, Any]:
         if t in REQUIRED and not tools.which(t):
             ok = False
     if not report["host"]["platform_validated"]:
-        report["host"]["note"] = "this OS/arch has not been validated by the KubeREP test-suite"
+        report["host"]["note"] = "the KubeREP test-suite has not been run on this OS/arch; see each profile's platforms_validated"
     if report["host"]["disk_free_gb"] < 10:
         report["host"]["warning"] = "less than 10 GB free disk"
     backends = {

@@ -219,6 +219,8 @@ def up(
     topo = TopologyRef(parameters=_params(set_)) if set_ else None
     lab = Lab(profile, name=name, topology=topo, kubernetes_version=kubernetes_version, persistent=True,
               kubeconfig=kubeconfig, allow_existing=allow_existing)
+    if stack:
+        lab.check_stack(stack)
     if dry_run:
         _out({"profile": lab.profile.model_dump(mode="json"), "backend": lab.backend_name,
               "capabilities": sorted(c.value for c in lab.capabilities), "topology": summarize(lab.topology)},
@@ -359,7 +361,12 @@ def run(
     """Run a scenario in an environment, or a complete experiment YAML (creates the env if needed)."""
     from .lab import Lab
 
+    if timeout is not None and timeout <= 0:
+        raise typer.BadParameter("--timeout must be positive")
     if experiment is not None:
+        if scenario or param or smoke:
+            raise typer.BadParameter("--scenario/--param/--smoke cannot be combined with an experiment file; "
+                                     "set them in the experiment YAML")
         from .catalog import load_experiment
 
         exp = load_experiment(experiment)
@@ -446,6 +453,9 @@ def main() -> None:
     try:
         app()
     except KubeREPError as exc:
+        if "--json" in sys.argv:
+            typer.echo(json.dumps({"ok": False, "error": str(exc), "type": type(exc).__name__,
+                                   "hint": getattr(exc, "hint", None)}))
         typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
         sys.exit(exc.exit_code)
     except KeyboardInterrupt:
