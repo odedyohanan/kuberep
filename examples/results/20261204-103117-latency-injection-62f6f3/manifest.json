@@ -1,0 +1,22 @@
+{
+  "files": [
+    "commands.jsonl",
+    "dependency-versions.json",
+    "effective-config.yaml",
+    "environment.json",
+    "events.jsonl",
+    "fortio-baseline.json",
+    "fortio.json",
+    "load-job.yaml",
+    "metrics.csv",
+    "metrics.json",
+    "network-chaos.yaml",
+    "placement.json",
+    "rendered-objects.yaml",
+    "report.md",
+    "summary.json",
+    "topology.yaml"
+  ],
+  "id": "20261204-103117-latency-injection-62f6f3",
+  "schema": "kuberep.dev/result/v1alpha1"
+}
