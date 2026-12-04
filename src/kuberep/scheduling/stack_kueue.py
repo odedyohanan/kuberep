@@ -19,6 +19,7 @@ un-suspends it on admission and injects the flavor's node labels into the pod te
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import time
 from collections import defaultdict
@@ -29,13 +30,16 @@ from kubernetes import watch
 from kubernetes.client.rest import ApiException
 from kubernetes.utils.quantity import parse_quantity
 
+from ..errors import ConfigError
 from ..kube import Kube
+from ..observe.clock import now
 from ..safety import EXPERIMENT_SELECTOR, OWNED_LABELS, RUN_LABEL
 from ..topology import POOL_LABEL
 from ..workloads.model import Job
 from . import register
 from .base import JOB_LABEL, JobTimes, RenderContext, Rendered, SchedulingStack
 
+log = logging.getLogger(__name__)
 GROUP = "kueue.x-k8s.io"
 VERSION = "v1beta2"
 QUEUE_LABEL = "kueue.x-k8s.io/queue-name"
@@ -129,6 +133,7 @@ class WorkloadWatcher:
         self.kube, self.namespace = kube, namespace
         self.admitted: dict[str, float] = {}
         self.errors: list[str] = []
+        self.via: dict[str, str] = {}  # job -> "watch" (event time) | "list" (seen on a relist: upper bound)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="kuberep-kueue-watch", daemon=True)
 
@@ -140,10 +145,11 @@ class WorkloadWatcher:
         self._stop.set()
         self._thread.join(timeout=10)
 
-    def _see(self, wl: dict[str, Any], ts: float) -> None:
+    def _see(self, wl: dict[str, Any], ts: float, via: str = "watch") -> None:
         job = _owner_job(wl)
         if job and job not in self.admitted and _admitted_cond(wl):
             self.admitted[job] = ts
+            self.via[job] = via
 
     def _run(self) -> None:
         rv: str | None = None
@@ -151,14 +157,14 @@ class WorkloadWatcher:
             try:
                 if rv is None:
                     lst = self.kube.custom.list_namespaced_custom_object(GROUP, VERSION, self.namespace, "workloads")
-                    ts = time.time()
+                    ts = now()
                     for wl in lst.get("items", []):
-                        self._see(wl, ts)
+                        self._see(wl, ts, via="list")
                     rv = lst["metadata"]["resourceVersion"]
                 w = watch.Watch()
                 for ev in w.stream(self.kube.custom.list_namespaced_custom_object, GROUP, VERSION, self.namespace,
                                    "workloads", resource_version=rv, timeout_seconds=5):
-                    ts = time.time()
+                    ts = now()  # same clock domain as submit times (kuberep.observe.clock)
                     obj = ev["object"]
                     rv = (obj.get("metadata") or {}).get("resourceVersion", rv)
                     if ev["type"] in ("ADDED", "MODIFIED"):
@@ -230,6 +236,7 @@ class KueueStack(SchedulingStack):
 
     def setup(self, kube: Kube, ctx: RenderContext, topology: Any) -> list[dict[str, Any]]:
         objs = self.build_objects(ctx, topology, reserved_by_pool(kube, ctx.namespace))
+        self._flavors_virtual = any(p.kind == "virtual" and p.count > 0 for p in topology.pools)
         kube.apply_objects(objs)
         cq = next(o for o in objs if o["kind"] == "ClusterQueue")["metadata"]["name"]
         kube.wait_for(f"ClusterQueue {cq} Active", lambda: _cq_active(kube, cq), timeout=60, interval=0.5)
@@ -260,6 +267,10 @@ class KueueStack(SchedulingStack):
     # ------------------------------------------------------------------ rendering
 
     def render(self, job: Job, ctx: RenderContext) -> Rendered:
+        if ctx.target == "real" and getattr(self, "_flavors_virtual", False):
+            # Flavors pin admitted pods to virtual pools; real-target pods could never schedule (K-CODE-06).
+            raise ConfigError("the kueue stack supports target=virtual only on topologies with virtual pools",
+                              hint="use target=virtual, or a real-only topology (one unconstrained flavor)")
         notes: list[str] = []
         queue = ctx.queue or LOCAL_QUEUE
         if job.queue and job.queue != queue:
@@ -301,6 +312,9 @@ class KueueStack(SchedulingStack):
         jobs = kube.batch.list_namespaced_job(ctx.namespace, label_selector=sel).items
         canon = {j.metadata.name: (j.metadata.labels or {}).get(JOB_LABEL, j.metadata.name) for j in jobs}
         seen = {canon.get(k, k): v for k, v in (watcher.admitted if watcher else {}).items()}
+        via = {canon.get(k, k): v for k, v in (getattr(watcher, "via", {}) if watcher else {}).items()}
+        if watcher and getattr(watcher, "errors", None):
+            log.warning("Kueue workload watch had %d error(s), e.g. %s", len(watcher.errors), watcher.errors[0])
         out: dict[str, JobTimes] = {}
         items = kube.custom.list_namespaced_custom_object(GROUP, VERSION, ctx.namespace, "workloads")["items"]
         server: dict[str, float | None] = {}
@@ -310,7 +324,8 @@ class KueueStack(SchedulingStack):
                 server[canon[name]] = _parse_ts((_admitted_cond(wl) or {}).get("lastTransitionTime"))
         for job in set(server) | set(seen):
             if job in seen:
-                out[job] = _job_times(seen[job], WATCH_SOURCE, server.get(job))
+                src = LIST_SOURCE if via.get(job) == "list" else WATCH_SOURCE
+                out[job] = _job_times(seen[job], src, server.get(job))
             elif server.get(job) is not None:
                 out[job] = _job_times(server[job], SERVER_SOURCE, server[job])
         return out
@@ -338,6 +353,7 @@ def reserved_by_pool(kube: Kube, workload_namespace: str) -> dict[str, dict[str,
 
 
 WATCH_SOURCE = "client watch: first observation of Workload condition Admitted=True (ms resolution)"
+LIST_SOURCE = "client relist after a watch gap: first time seen Admitted (upper bound, not ms resolution)"
 SERVER_SOURCE = "Workload Admitted lastTransitionTime (server clock, 1 s resolution; watch missed it)"
 
 

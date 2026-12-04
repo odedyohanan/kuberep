@@ -49,6 +49,7 @@ class PodRecord:
     seen_deleted: float | None = None
     disruption_reason: str | None = None  # DisruptionTarget condition reason (e.g. PreemptionByScheduler)
     observed_via: str = "watch"  # watch | list
+    bound_via: str | None = None  # how the binding was first observed: watch (event time) | list (relist: upper bound)
 
     @property
     def preempted(self) -> bool:
@@ -98,6 +99,7 @@ class PodObserver:
                 self.pods[name] = rec
             if pod.spec.node_name and rec.seen_bound is None:
                 rec.seen_bound = ts
+                rec.bound_via = via
                 rec.node = pod.spec.node_name
             phase = pod.status.phase if pod.status else None
             rec.phase = phase

@@ -18,6 +18,7 @@ Lifecycle levels (narrowest first):
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import re
 import time
@@ -38,6 +39,20 @@ from .scheduling import get_stack
 from .state import CLUSTER_PREFIX, EnvState, envs_dir, set_current, validate_env_name
 
 log = logging.getLogger("kuberep.lab")
+
+
+
+def _locked(what: str):
+    """Hold the environment lock (see execution.env_lock) for the duration of a Lab method."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def inner(self, *a, **k):
+            from .execution import env_lock
+
+            with env_lock(self, what):
+                return fn(self, *a, **k)
+        return inner
+    return wrap
 
 
 class Lab:
@@ -349,6 +364,7 @@ class Lab:
         log.info("resource pre-flight: %s", report)
         return report
 
+    @_locked("destroying it")
     def down(self) -> None:
         """Destroy the cluster (never for the 'existing' backend) and forget the environment.
 
@@ -445,6 +461,7 @@ class Lab:
         # Components recorded before ownership tracking: in a KubeREP-created cluster they are ours.
         return self.backend_name != "existing" and name in self.state.components
 
+    @_locked("installing components")
     def install_component(self, name: str, *, adopt_preexisting: bool = False) -> comp_mod.ComponentReport:
         """Install + verify a catalog component.
 
@@ -489,6 +506,7 @@ class Lab:
         self.state.component_owners[name] = owner
         self.state.save()
 
+    @_locked("removing components")
     def remove_component(self, name: str) -> None:
         if name in self.state.components and not self._owns_component(name):
             raise SafetyError(f"component '{name}' was not installed by KubeREP; refusing to remove it")
@@ -500,6 +518,7 @@ class Lab:
 
     # ------------------------------------------------------------------ scheduling stacks
 
+    @_locked("switching stacks")
     def use_scheduling_stack(self, name: str, strategy: str = "in-place") -> None:
         """Switch scheduling stack.
 
@@ -588,6 +607,7 @@ class Lab:
 
     # ------------------------------------------------------------------ experiments
 
+    @_locked("resetting")
     def reset(self, *, recreate_namespace: bool = True) -> None:
         """Remove experiment state: workload namespace contents and owned priority classes.
 

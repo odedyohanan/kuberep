@@ -693,10 +693,10 @@ class NetworkRunner(ScenarioRunner):
                  "unprefixed metrics are from the injected run, baseline_* from the run before injection"]
         return self.finish(ctx, s, d, res2, access2, pod2, extra_metrics=extra, notes=notes)
 
-    def cleanup(self, ctx: RunContext) -> None:
+    def cleanup(self, ctx: RunContext) -> dict[str, Any]:
         if ctx.params.get("inject_delay_ms"):
             delete_network_chaos(ctx)  # first, so Chaos Mesh can recover the pods before they go away
-        super().cleanup(ctx)
+        return super().cleanup(ctx)
 
     def finish(self, ctx: RunContext, s: dict[str, Any], d: Deployment, res: dict[str, Any],
                access: list[dict[str, Any]], pod: str, *, extra_metrics: list[Metric] | None = None,
