@@ -87,6 +87,14 @@ class KindBackend(Backend):
         kube = self.kube()
         assignments = real_node_assignments(self.topology, self.state.cluster_name)
         cp = f"{self.state.cluster_name}-control-plane"
+        expected = {cp, *assignments}
+
+        def registered() -> bool:
+            return expected <= {n.metadata.name for n in kube.nodes()}
+
+        # Worker Node objects can appear a few seconds after `kind create` returns (observed with
+        # kind v0.33 on a 3-node cluster), so labelling immediately fails with NotFound.
+        kube.wait_for(f"{len(expected)} kind node(s) to register", registered, timeout=180, interval=1.0)
         kube.kubectl("label", "node", cp, "--overwrite", "kuberep.dev/node-kind=system",
                      "kuberep.dev/pool=system")
         for node, pool in assignments.items():
