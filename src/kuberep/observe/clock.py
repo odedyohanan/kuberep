@@ -13,6 +13,13 @@ MONO_ANCHOR = time.monotonic()
 WALL_ANCHOR = time.time()
 
 
+def reanchor() -> None:
+    """Re-anchor at the start of a run. On macOS monotonic() stops during sleep, so a long-lived
+    process (notebook, pytest session) would otherwise drift from wall time by the total sleep."""
+    global MONO_ANCHOR, WALL_ANCHOR
+    MONO_ANCHOR, WALL_ANCHOR = time.monotonic(), time.time()
+
+
 def now() -> float:
     return WALL_ANCHOR + (time.monotonic() - MONO_ANCHOR)
 

@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import tools
 from .errors import CapabilityError, ConfigError, ExperimentError, ExperimentTimeout, KubeREPError
-from .observe.clock import anchor
+from .observe.clock import anchor, reanchor
 from .observe.collectors import COLLECTORS, validate_collectors
 from .results import ArtifactWriter, ExperimentResult, host_info, new_run_id
 from .safety import RUN_LABEL, WORKLOAD_NAMESPACE
@@ -47,22 +47,36 @@ NONDETERMINISM = [
 
 
 @contextlib.contextmanager
-def env_lock(lab: Lab) -> Iterator[None]:
-    """Exclusive per-environment lock: two runs never share a namespace concurrently."""
+def env_lock(lab: Lab, what: str = "an experiment") -> Iterator[None]:
+    """Exclusive per-environment lock for anything that changes experiment state (run, reset, stack
+    switch, component changes, down). Re-entrant within a process (run -> reset)."""
     path = lab.state.dir / "run.lock"
+    key = str(path)
+    if _HELD.get(key):
+        _HELD[key] += 1
+        try:
+            yield
+        finally:
+            _HELD[key] -= 1
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     fh = path.open("w")
     try:
         try:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ExperimentError(f"another experiment is running in environment '{lab.name}'",
-                                  hint="wait for it to finish (or use a separate environment)") from exc
+            raise ExperimentError(f"environment '{lab.name}' is busy (another process holds its lock)",
+                                  hint=f"wait for it to finish before {what} (or use a separate environment)") from exc
+        _HELD[key] = 1
         yield
     finally:
+        _HELD.pop(key, None)
         with contextlib.suppress(OSError):
             fcntl.flock(fh, fcntl.LOCK_UN)
         fh.close()
+
+
+_HELD: dict[str, int] = {}
 
 
 @contextlib.contextmanager
@@ -214,6 +228,7 @@ def execute(
                     hint="run `kuberep reset` (or pass --reset / reset_before_run=True) so they cannot "
                     "contaminate this experiment")
         lab.kube.ensure_namespace(WORKLOAD_NAMESPACE)
+        reanchor()  # one clock domain per run, robust to host sleep in long-lived processes
         run_id = new_run_id(name or scenario)
         art = ArtifactWriter(lab.results_dir, run_id)
         tools.set_journal(art.path("commands.jsonl"))

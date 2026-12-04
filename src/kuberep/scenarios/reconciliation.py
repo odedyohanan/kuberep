@@ -565,7 +565,7 @@ class ReconciliationRunner(ScenarioRunner):
 
     # ------------------------------------------------------------------ cleanup
 
-    def cleanup(self, ctx: RunContext) -> None:
+    def cleanup(self, ctx: RunContext) -> dict[str, Any]:
         if self.scaled_down_from is not None and self.component:
             try:
                 ns, dep, _ = self._controller_pods(ctx)
@@ -578,7 +578,7 @@ class ReconciliationRunner(ScenarioRunner):
                 self.api.delete(self.resource_ref)
             except Exception as exc:  # noqa: BLE001
                 log.warning("could not delete %s: %s", self.resource_ref, exc)
-        super().cleanup(ctx)
+        return super().cleanup(ctx)
 
 
 def _lines_since(text: str, since_epoch: float) -> list[str]:

@@ -157,12 +157,15 @@ def compute(
     m.append(Metric(name="queue_wait_s", value=_censored_dist(qw, qlb), unit="s", provenance="measured",
                     source="client watch (submit -> all replicas bound)", samples=len([q for q in qw if q is not None]),
                     reason="censored jobs never started; lower_bound uses end of observation for them" if qlb else None))
-    watch_pods = [p for p in pods if p.observed_via == "watch"]
-    lat = [p.seen_bound - p.seen_created for p in watch_pods if p.seen_bound and p.seen_created]
-    listed = len(pods) - len(watch_pods)
+    # Only pods whose creation AND binding were seen as watch events: a binding first seen on a relist
+    # (watch gap) carries the relist time, which is only an upper bound.
+    precise = [p for p in pods if p.observed_via == "watch" and p.bound_via in ("watch", None)]
+    lat = [p.seen_bound - p.seen_created for p in precise if p.seen_bound and p.seen_created]
+    excluded = len(pods) - len(precise)
     m.append(Metric(name="pod_scheduling_latency_s", value=distribution(lat), unit="s", provenance="measured",
                     source="client watch (pod created -> bound)", samples=len(lat),
-                    reason=f"{listed} pod(s) first seen via LIST excluded (imprecise timing)" if listed else None))
+                    reason=f"{excluded} pod(s) excluded: creation or binding first seen via LIST (imprecise timing)"
+                    if excluded else None))
     if stack_has_admission:
         aw = [r["admission_wait_s"] for r in sub_rows]
         alb = [end_ts - r["submitted"] for r in sub_rows if r["admission_wait_s"] is None]
