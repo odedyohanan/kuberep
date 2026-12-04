@@ -1,28 +1,53 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from pathlib import Path
+from urllib.parse import urlparse
 
 from .. import tools
 from ..config import Capability
-from ..errors import CommandError, SafetyError
-from ..safety import assert_local_cluster, default_kubeconfig_paths
+from ..errors import CommandError, KubeREPError, SafetyError
+from ..safety import api_servers, assert_local_cluster, default_kubeconfig_paths
 from ..topology import kwok_nodes
+from . import docker
 from .base import Backend
 from .hybrid import kwok_stage_files
+
+log = logging.getLogger("kuberep.backends.kwok")
+
+# kwokctl v0.8.0 default (docker runtime). Kept explicit so results record the exact version.
+DEFAULT_KWOK_KUBE_VERSION = "v1.36.1"
 
 
 def _digest(paths: list[Path]) -> dict[str, str | None]:
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else None for p in paths}
 
 
+def normalize_version(v: str | None) -> str | None:
+    """``1.36.1`` / ``v1.36.1`` -> ``v1.36.1``. Image references are not valid for kwok."""
+    if not v:
+        return None
+    if "/" in v or ":" in v or "@" in v:
+        raise SafetyError(f"kwok backend takes a Kubernetes version (e.g. v1.36.1), not an image: {v}")
+    return v if v.startswith("v") else f"v{v}"
+
+
 class KwokBackend(Backend):
     """Standalone kwokctl cluster: real apiserver/scheduler/controller-manager, virtual nodes only.
 
     By default kwokctl merges a context into $KUBECONFIG / ~/.kube/config and makes it current.
-    KubeREP passes ``--kubeconfig ""`` (skip that merge) and sets KWOK_WORKDIR to the environment
-    directory, then copies ``<workdir>/clusters/<name>/kubeconfig.yaml``. As a belt-and-braces
-    check, every kwokctl call verifies the default kubeconfig files are byte-identical afterwards.
+    KubeREP passes ``--kubeconfig <env>/kwok/kwokctl-kubeconfig.yaml`` (a private scratch file;
+    ``--kubeconfig ""`` works for ``create`` but ``delete`` rejects it with "empty path") and sets
+    KWOK_WORKDIR to the environment directory, then copies
+    ``<workdir>/clusters/<name>/kubeconfig.yaml``. As a belt-and-braces check, every kwokctl call
+    verifies the default kubeconfig files are byte-identical afterwards.
+
+    Because KWOK_WORKDIR isolates kwokctl from other kwokctl clusters on the host, kwokctl's own
+    port allocation cannot see their ports (it would happily pick a port another cluster already
+    publishes, and the apiserver container then never starts). KubeREP therefore picks a free host
+    port itself, passes ``--kube-apiserver-port`` and verifies afterwards that the kubeconfig points
+    at a port published by *this* cluster's apiserver container.
     """
 
     NAME = "kwok"
@@ -38,11 +63,25 @@ class KwokBackend(Backend):
 
     @property
     def _env(self) -> dict[str, str]:
-        return {"KWOK_WORKDIR": str(self.state.dir / "kwok")}
+        # kwokctl v0.8.0 has no --kube-version flag; the version selects the control-plane images
+        # through KWOK_KUBE_VERSION (`${KWOK_KUBE_IMAGE_PREFIX}/kube-apiserver:${KWOK_KUBE_VERSION}`).
+        return {"KWOK_WORKDIR": str(self.state.dir / "kwok"),
+                "KWOK_KUBE_VERSION": self.effective_kubernetes_version()}
 
     @property
     def _short(self) -> str:
         return self.state.cluster_name
+
+    @property
+    def container_label(self) -> str:
+        # kwokctl's docker runtime labels every container with the compose project name.
+        return f"com.docker.compose.project=kwok-{self._short}"
+
+    def default_kubernetes_version(self) -> str:
+        return DEFAULT_KWOK_KUBE_VERSION
+
+    def effective_kubernetes_version(self) -> str:
+        return normalize_version(self.kubernetes_version) or DEFAULT_KWOK_KUBE_VERSION
 
     def _kwokctl(self, *args: str, timeout: float = 900, check: bool = True):
         before = _digest(default_kubeconfig_paths())
@@ -52,23 +91,64 @@ class KwokBackend(Backend):
             raise SafetyError("kwokctl modified the default kubeconfig; aborting (please report this)")
         return proc
 
+    @property
+    def _scratch_kubeconfig(self) -> str:
+        """Private file kwokctl may merge its context into (never a user kubeconfig)."""
+        path = self.state.dir / "kwok" / "kwokctl-kubeconfig.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(exist_ok=True)
+        return str(path)
+
+    def containers(self) -> list[str]:
+        return docker.containers(self.container_label)
+
     def exists(self) -> bool:
         proc = tools.run(["kwokctl", "get", "clusters"], env=self._env, check=False, quiet=True)
         return self._short in proc.stdout.split()
 
     def create(self) -> None:
         if not self.exists():
-            args = ["create", "cluster", "--runtime", "docker", "--wait", "5m", "--kubeconfig", ""]
+            port = docker.free_host_port()
+            args = ["create", "cluster", "--runtime", "docker", "--wait", "5m",
+                    "--kubeconfig", self._scratch_kubeconfig,
+                    "--kube-apiserver-port", str(port)]
             for f in kwok_stage_files():
                 args += ["--config", str(f)]
-            if self.kubernetes_version:
-                args += ["--kube-version", self.kubernetes_version]
             self._kwokctl(*args)
         src = self.state.dir / "kwok" / "clusters" / self._short / "kubeconfig.yaml"
         if not src.exists():
             raise SafetyError("kwokctl did not produce a cluster kubeconfig in the KubeREP work directory")
         self.kubeconfig.write_text(src.read_text())
         assert_local_cluster(self.kubeconfig)
+        self.assert_apiserver_running()
+        self.assert_owns_api_port()
+
+    def assert_apiserver_running(self) -> None:
+        """kwokctl ``create --wait`` exits 0 even if the apiserver never came up; check explicitly."""
+        apiserver = f"kwok-{self._short}-kube-apiserver"
+        proc = tools.run(["docker", "inspect", "--format", "{{.State.Status}} {{.RestartCount}}", apiserver],
+                         check=False, quiet=True)
+        status = proc.stdout.strip()
+        if proc.returncode != 0 or not status.startswith("running"):
+            logs = tools.run(["docker", "logs", "--tail", "5", apiserver], check=False, quiet=True)
+            raise KubeREPError(
+                f"kwok apiserver container {apiserver} is not running ({status or 'missing'})",
+                hint="last log lines:\n" + (logs.stderr or logs.stdout).strip()[-800:],
+            )
+
+    def assert_owns_api_port(self) -> None:
+        """The kubeconfig must point at the port published by this cluster's own apiserver."""
+        apiserver = f"kwok-{self._short}-kube-apiserver"
+        proc = tools.run(["docker", "port", apiserver, "6443/tcp"], check=False, quiet=True)
+        published = {line.rsplit(":", 1)[-1].strip() for line in proc.stdout.splitlines() if ":" in line}
+        for server in api_servers(self.kubeconfig):
+            port = str(urlparse(server).port or "")
+            if port not in published:
+                raise SafetyError(
+                    f"kubeconfig API port {port} is not published by {apiserver} (published: "
+                    f"{sorted(published) or 'none'})",
+                    hint="another cluster may own that port; `kuberep down` this environment and retry",
+                )
 
     def apply_topology(self) -> None:
         self.kube().apply_objects(kwok_nodes(self.topology))
@@ -78,12 +158,25 @@ class KwokBackend(Backend):
 
     def start(self) -> None:
         self._kwokctl("start", "cluster")
+        self.assert_owns_api_port()
 
     def destroy(self) -> None:
-        if not self.exists():
-            return
-        try:
-            self._kwokctl("delete", "cluster", "--kubeconfig", "")
-        except CommandError:
-            if self.exists():
-                raise
+        error: CommandError | None = None
+        if self.exists():
+            try:
+                self._kwokctl("delete", "cluster", "--kubeconfig", self._scratch_kubeconfig)
+            except CommandError as exc:
+                error = exc
+        # Partial creations (kwokctl killed mid-way, failed delete) can leave labelled containers
+        # behind; remove exactly the containers labelled with this cluster's compose project.
+        leftovers = self.containers()
+        if leftovers:
+            log.warning("removing %d leftover kwok containers of %s", len(leftovers), self._short)
+            docker.remove_containers(leftovers)
+        tools.run(["docker", "network", "rm", f"kwok-{self._short}"], check=False, quiet=True)
+        if self.containers():
+            raise error or SafetyError(f"could not remove all containers of {self._short}")
+
+    def describe(self) -> dict:
+        return {**super().describe(), "kubernetes_version": self.effective_kubernetes_version(),
+                "containers_label": self.container_label}
