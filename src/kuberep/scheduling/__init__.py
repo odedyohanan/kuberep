@@ -27,6 +27,18 @@ def register(cls: type[SchedulingStack]) -> type[SchedulingStack]:
 
 register(DefaultStack)
 
+
+def _discover_builtin() -> None:
+    """Built-in stack modules (scheduling/stack_*.py) register themselves on import."""
+    import pkgutil
+
+    for m in pkgutil.iter_modules(__path__):
+        if m.name.startswith("stack_"):
+            importlib.import_module(f"{__name__}.{m.name}")
+
+
+_discover_builtin()
+
 _loaded = False
 
 
