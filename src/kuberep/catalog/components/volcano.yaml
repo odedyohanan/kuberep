@@ -59,7 +59,7 @@ spec:
       - validating:volcano-admission-service-cronjobs-validate
     crd_groups: [volcano.sh]  # CRDs carry helm.sh/resource-policy=keep, so helm uninstall leaves them
     namespaces: [volcano-system, volcano-monitoring]
-  platforms_validated: []
+  platforms_validated: [darwin-arm64-docker-kind-v0.33.0-k8s-v1.37.0]
   limitations:
     - Kubernetes 1.37 is not in Volcano's published support matrix (HEAD lists 1.24-1.36).
     - Pod placement is by volcano-scheduler only for pods with schedulerName=volcano; other pods keep using kube-scheduler.

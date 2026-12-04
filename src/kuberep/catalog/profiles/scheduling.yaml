@@ -25,7 +25,7 @@ kind: Profile
 metadata:
   name: batch-scheduling
   description: Batch admission and placement experiments with switchable scheduling stacks (default, Volcano, Kueue).
-status: experimental
+status: partially-validated
 spec:
   backend: hybrid
   intended_use: Compare queueing, admission and gang semantics across stacks on identical virtual topology and workload.
@@ -36,25 +36,44 @@ spec:
   workload_sources: [synthetic, trace]
   collectors: [kubernetes-events, scheduling-metrics]
   reset_strategy: namespace
+  resources:
+    memory_default_stack: "~0.62 GiB (kind node container, docker stats)"
+    memory_with_volcano: "~0.9 GiB (measured in gpu-scheduling, same single-node layout)"
+    memory_with_kueue: "~1.0 GiB"
+    up_seconds: "~46"
+  platforms_validated: [darwin-arm64-docker-kind-v0.33.0-k8s-v1.37.0]
+  validation_evidence: docs/engineering/evidence/agent-d-scheduling.md
   limitations:
     - Workload pods run on KWOK virtual nodes (simulated execution); stack controllers run as real pods on the kind node.
+    - Validated scenario is mixed-job-sizes (smoke and full) on default/volcano/kueue; other scenarios not yet run on Volcano/Kueue.
+    - Kubernetes v1.37 (kind default) is outside Volcano's published support matrix; it worked in the validation runs.
 ---
 apiVersion: kuberep.dev/v1alpha1
 kind: Profile
 metadata:
   name: gpu-scheduling
   description: GPU scheduling experiments on heterogeneous virtual GPU fleets - no physical GPU required.
-status: experimental
+status: partially-validated
 spec:
   backend: hybrid
   intended_use: GPU placement, fragmentation and queueing experiments across stacks.
   topology: {profile: heterogeneous-gpu}
   scheduling_stack: default
-  supported_stacks: [default, volcano, kueue]
+  supported_stacks: [default, volcano, kueue, kai]
   scenarios: [mixed-gpu-jobs, gpu-fragmentation, batch-burst]
   workload_sources: [synthetic, trace]
   collectors: [kubernetes-events, scheduling-metrics]
   reset_strategy: namespace
+  resources:
+    memory_default_stack: "~0.63-0.73 GiB (kind node container, docker stats)"
+    memory_with_volcano: "~0.9 GiB"
+    memory_with_kueue: "~0.95 GiB"
+    memory_with_kai: "~1.15-1.25 GiB"
+    up_seconds: "~47"
+  platforms_validated: [darwin-arm64-docker-kind-v0.33.0-k8s-v1.37.0]
+  validation_evidence: docs/engineering/evidence/agent-d-scheduling.md
   limitations:
+    - Validated scenario is mixed-gpu-jobs on default/volcano/kueue (and kai); gpu-fragmentation and batch-burst not yet run here.
+    - Optional stack kai (NVIDIA KAI Scheduler) consolidates by evicting running pods; its completion metrics are unreliable until the pod observer tracks deletions.
     - GPUs exist only as advertised extended resources (nvidia.com/gpu) on KWOK nodes. No device plugin, no GPU
       execution, no MIG/topology-aware sharing. Reported GPU numbers are allocations, never utilization.

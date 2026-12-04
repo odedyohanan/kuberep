@@ -1,0 +1,40 @@
+metric,value,unit,provenance,source
+jobs_submitted,16,,measured,kuberep
+jobs_started,16,,measured,pod watch
+jobs_completed,16,,simulated,KWOK pod-complete stage
+jobs_pending_at_end,0,,measured,pod watch
+partial_placements_at_end,0,,measured,pod watch
+queue_wait_s.count,16,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.min,0.0269,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.p50,13.454,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.p95,102.9901,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.p99,102.9901,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.max,102.9901,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.mean,24.3617,s,measured,client watch (submit -> last pod bound)
+pod_scheduling_latency_s.count,51,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.min,0.0018,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.p50,0.0052,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.p95,10.1858,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.p99,15.3198,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.max,15.3198,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.mean,1.2929,s,measured,client watch (pod created -> bound)
+admission_wait_s.count,16,s,measured,admission controller status (1s API resolution)
+admission_wait_s.min,0.0069,s,measured,admission controller status (1s API resolution)
+admission_wait_s.p50,0.0192,s,measured,admission controller status (1s API resolution)
+admission_wait_s.p95,102.9151,s,measured,admission controller status (1s API resolution)
+admission_wait_s.p99,102.9151,s,measured,admission controller status (1s API resolution)
+admission_wait_s.max,102.9151,s,measured,admission controller status (1s API resolution)
+admission_wait_s.mean,20.8141,s,measured,admission controller status (1s API resolution)
+job_completion_s.count,16,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.min,15.4743,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.p50,33.5625,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.p95,142.329,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.p99,142.329,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.max,142.329,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.mean,49.6662,s,simulated,KWOK stage delay (declared duration)
+placement_span_s,109.9972,s,measured,client watch
+makespan_s,149.3362,s,simulated,pod watch
+placement_by_pool,"{""batch"": 51}",pods,measured,pod.spec.nodeName
+nodes_used,4,nodes,measured,pod.spec.nodeName
+gpu_allocation_ratio,,,unavailable,
+kubernetes_events,336,events,measured,events.k8s.io/v1

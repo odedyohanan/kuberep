@@ -1,0 +1,258 @@
+{
+  "directory": "results/20261204-101327-mixed-job-sizes-default-9267fa",
+  "duration_s": 135.129,
+  "error": null,
+  "id": "20261204-101327-mixed-job-sizes-default-9267fa",
+  "inputs": {
+    "generator": "kuberep.synthetic/v1",
+    "parameters": {
+      "arrival_pattern": "poisson",
+      "burst_gap_s": 0.0,
+      "bursts": 1,
+      "classes": [
+        {
+          "cpu": "2",
+          "duration_s": [
+            10,
+            20
+          ],
+          "memory": "4Gi",
+          "name": "single",
+          "replicas": 1,
+          "weight": 3
+        },
+        {
+          "cpu": "2",
+          "duration_s": [
+            15,
+            30
+          ],
+          "memory": "4Gi",
+          "name": "medium",
+          "replicas": 4,
+          "weight": 2
+        },
+        {
+          "cpu": "2",
+          "duration_s": [
+            20,
+            40
+          ],
+          "memory": "4Gi",
+          "name": "wide",
+          "replicas": 8,
+          "weight": 1
+        }
+      ],
+      "complete_on": "completed",
+      "gang": true,
+      "interval_s": 1.0,
+      "jobs": 16,
+      "stall_s": 30.0,
+      "target": "virtual",
+      "time_scale": 1.0
+    },
+    "seed": 42,
+    "switch_check": {
+      "clean": true,
+      "fallback": null,
+      "from": "kueue",
+      "leftovers": [],
+      "pods_admissible": true,
+      "removed": [
+        "kueue"
+      ],
+      "strategy": "in-place",
+      "to": "default"
+    },
+    "switch_strategy": "in-place",
+    "target": "virtual",
+    "time_scale": 1.0,
+    "workload_checksum": "8a17effc55530b85abbab97eee81cfa82c018980eb78b605d8dc5ea7e0ad02a8",
+    "workload_provenance": {
+      "deterministic": true,
+      "type": "synthetic"
+    },
+    "workload_totals": {
+      "gpus_requested": 0,
+      "jobs": 16,
+      "pods": 51,
+      "span_s": 9.228
+    }
+  },
+  "limitations": [
+    "Pods ran on KWOK virtual nodes: no containers executed; completion times are simulated from declared durations; GPU figures are allocations, not utilization."
+  ],
+  "metrics": [
+    {
+      "description": "",
+      "name": "jobs_submitted",
+      "provenance": "measured",
+      "source": "kuberep",
+      "unit": "",
+      "value": 16
+    },
+    {
+      "description": "jobs whose replicas were all bound to nodes",
+      "name": "jobs_started",
+      "provenance": "measured",
+      "source": "pod watch",
+      "unit": "",
+      "value": 16
+    },
+    {
+      "description": "",
+      "name": "jobs_completed",
+      "provenance": "simulated",
+      "source": "KWOK pod-complete stage",
+      "unit": "",
+      "value": 16
+    },
+    {
+      "description": "",
+      "name": "jobs_pending_at_end",
+      "provenance": "measured",
+      "source": "pod watch",
+      "unit": "",
+      "value": 0
+    },
+    {
+      "description": "jobs with some but not all pods bound (gang-scheduling indicator)",
+      "name": "partial_placements_at_end",
+      "provenance": "measured",
+      "source": "pod watch",
+      "unit": "",
+      "value": 0
+    },
+    {
+      "description": "",
+      "name": "queue_wait_s",
+      "provenance": "measured",
+      "samples": 16,
+      "source": "client watch (submit -> last pod bound)",
+      "unit": "s",
+      "value": {
+        "count": 16,
+        "max": 100.7048,
+        "mean": 42.4647,
+        "min": 0.0062,
+        "p50": 26.6784,
+        "p95": 100.7048,
+        "p99": 100.7048
+      }
+    },
+    {
+      "description": "",
+      "name": "pod_scheduling_latency_s",
+      "provenance": "measured",
+      "samples": 51,
+      "source": "client watch (pod created -> bound)",
+      "unit": "s",
+      "value": {
+        "count": 51,
+        "max": 100.684,
+        "mean": 42.9328,
+        "min": 0.0006,
+        "p50": 44.6075,
+        "p95": 97.5484,
+        "p99": 100.684
+      }
+    },
+    {
+      "description": "",
+      "name": "admission_wait_s",
+      "provenance": "unavailable",
+      "reason": "stack has no admission layer",
+      "source": "",
+      "unit": "s"
+    },
+    {
+      "description": "",
+      "name": "job_completion_s",
+      "provenance": "simulated",
+      "reason": "durations are simulated by KWOK; this measures scheduling+admission delay plus the declared duration, not real compute",
+      "samples": 16,
+      "source": "KWOK stage delay (declared duration)",
+      "unit": "s",
+      "value": {
+        "count": 16,
+        "max": 123.252,
+        "mean": 67.3555,
+        "min": 16.033,
+        "p50": 64.0242,
+        "p95": 123.252,
+        "p99": 123.252
+      }
+    },
+    {
+      "description": "first submit -> last job fully placed",
+      "name": "placement_span_s",
+      "provenance": "measured",
+      "source": "client watch",
+      "unit": "s",
+      "value": 109.9581
+    },
+    {
+      "description": "",
+      "name": "makespan_s",
+      "provenance": "simulated",
+      "source": "pod watch",
+      "unit": "s",
+      "value": 132.5054
+    },
+    {
+      "description": "",
+      "name": "placement_by_pool",
+      "provenance": "measured",
+      "source": "pod.spec.nodeName",
+      "unit": "pods",
+      "value": {
+        "batch": 51
+      }
+    },
+    {
+      "description": "",
+      "name": "nodes_used",
+      "provenance": "measured",
+      "source": "pod.spec.nodeName",
+      "unit": "nodes",
+      "value": 4
+    },
+    {
+      "description": "",
+      "name": "gpu_allocation_ratio",
+      "provenance": "unavailable",
+      "reason": "no GPU capacity in topology",
+      "source": "",
+      "unit": ""
+    },
+    {
+      "description": "",
+      "name": "kubernetes_events",
+      "provenance": "measured",
+      "source": "events.k8s.io/v1",
+      "unit": "events",
+      "value": 208
+    }
+  ],
+  "name": "mixed-job-sizes-default",
+  "profile": "batch-scheduling",
+  "scenario": "mixed-job-sizes",
+  "schema": "kuberep.dev/result/v1alpha1",
+  "semantic_notes": [
+    "job-0002: min_available=4 ignored (no gang scheduling)",
+    "job-0003: min_available=4 ignored (no gang scheduling)",
+    "job-0005: min_available=8 ignored (no gang scheduling)",
+    "job-0008: min_available=4 ignored (no gang scheduling)",
+    "job-0009: min_available=4 ignored (no gang scheduling)",
+    "job-0010: min_available=8 ignored (no gang scheduling)",
+    "job-0012: min_available=4 ignored (no gang scheduling)",
+    "job-0013: min_available=4 ignored (no gang scheduling)",
+    "job-0015: min_available=4 ignored (no gang scheduling)",
+    "No gang scheduling: pods of a multi-pod job are scheduled independently (partial placement possible).",
+    "No queueing: every job is created immediately at its arrival time; pending pods wait in the scheduler's internal queue.",
+    "Admission time is not applicable; queue wait == pod scheduling wait."
+  ],
+  "stack": "default",
+  "status": "succeeded"
+}

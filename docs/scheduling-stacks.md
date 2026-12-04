@@ -9,7 +9,9 @@ stack    admission              queue manager                pod scheduler      
 default  -                      -                            kube-scheduler       batch/v1 Job
 volcano  -  (enqueue gate*)     Volcano Queue (per run)      volcano-scheduler    Volcano Job (batch.volcano.sh)
 kueue    Kueue Workload         ClusterQueue + LocalQueue    kube-scheduler       batch/v1 Job (suspended until admitted)
+kai      -                      KAI default-queue            kai-scheduler+binder batch/v1 Job (KAI pod-grouper -> PodGroup)
 ```
+`kai` (NVIDIA KAI Scheduler) is an optional, GPU-oriented stack offered by the `gpu-scheduling` profile.
 \* Volcano's `enqueue` action is a job-level resource gate but exposes no timestamp, so KubeREP does
 not report an admission wait for Volcano.
 
@@ -21,6 +23,7 @@ not report an admission wait for Volcano.
 |---|---|---|---|
 | volcano | `volcano` | v1.16.1 | Helm chart `volcano` 1.16.1 from `https://volcano-sh.github.io/helm-charts` |
 | kueue | `kueue` | v0.21.0 | release `manifests.yaml`, `kubectl apply --server-side` (API `kueue.x-k8s.io/v1beta2` only) |
+| kai | `kai-scheduler` | v0.19.1 | OCI Helm chart `oci://ghcr.io/kai-scheduler/kai-scheduler/kai-scheduler` 0.19.1 (operator creates the other deployments) |
 
 ## Semantics comparison
 
@@ -37,6 +40,11 @@ not report an admission wait for Volcano.
 | node choice | kube-scheduler scoring | volcano-scheduler plugins (predicates, nodeorder, binpack, DRF, proportion) | flavor (pool) chosen by Kueue in order: CPU-only pools, then GPU pools by GPUs/node; node chosen by kube-scheduler |
 | admission time | n/a | n/a | client-side watch: first observation of Workload `Admitted=True` (ms); fallback `lastTransitionTime` (1 s) |
 
+KAI (optional): renders a `batch/v1` Job with `schedulerName: kai-scheduler` and pod label
+`kai.scheduler/queue: default-queue`; `min_available` and `queue` are reported as notes (KAI's pod-grouper
+decides the gang size of batch/v1 Jobs), preempted pods are replaced (same podFailurePolicy as default),
+no admission time. Validated onto KWOK nodes with static `nvidia.com/gpu` capacity (no fake-gpu-operator).
+
 Consequences worth keeping in mind when reading a comparison:
 
 * Kueue's quota is aggregate per pool. Per-node fragmentation is invisible to it, so an admitted job
@@ -52,6 +60,7 @@ Consequences worth keeping in mind when reading a comparison:
 |---|---|---|
 | volcano | Queue `kuberep-<hash(run)>` (waits until `status.state=Open`) | run-labelled vcjobs, podgroups, queue |
 | kueue | ResourceFlavor per virtual pool, ClusterQueue `kuberep-<hash(run)>`, LocalQueue `kuberep` | Jobs → Workloads → LocalQueue → ClusterQueue → ResourceFlavors (Kueue's finalizer order, while the controller runs) |
+| kai | nothing (uses KAI's `default-queue`) | nothing beyond the run-labelled Jobs |
 
 `kuberep reset` calls `teardown()` with run `*`, i.e. every KubeREP-owned stack object.
 
@@ -79,7 +88,9 @@ The record of steps 2–5 is stored in `Lab._switch_check` and in every result's
 `inputs.switch_strategy` records the strategy actually used.
 
 Validated transitions (hybrid backend, see `docs/engineering/evidence/agent-d-scheduling.md`):
-default→volcano→kueue→default→volcano→kueue in one cluster with clean contamination checks.
+default→volcano→kueue→default→volcano→kueue→default→volcano→kueue (batch-scheduling) and
+default→volcano→kueue→default→volcano→kueue→default→kai→default (gpu-scheduling), each in one cluster,
+all with empty leftovers; the recreate fallback was never triggered.
 Volcano and Kueue are never installed together by KubeREP (one stack at a time); their coexistence is
 untested upstream.
 

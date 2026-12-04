@@ -42,6 +42,9 @@ class KaiStack(SchedulingStack):
         "fractions; allocation figures are derived from requests.",
         "No admission layer: admission_wait is unavailable. Disrupted (preempted) pods are replaced, as on "
         "the default stack (podFailurePolicy ignores DisruptionTarget).",
+        "Consolidation: KAI evicts RUNNING pods and re-places them to reduce fragmentation (events 'Evict ... "
+        "preempted and rescheduled due to bin packing (resource consolidation)'); with simulated durations the "
+        "replacement pod restarts its duration, and pod-level metrics depend on the observer tracking deletions.",
     ]
 
     def render(self, job: Job, ctx: RenderContext) -> Rendered:
