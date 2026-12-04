@@ -290,7 +290,7 @@ kuberep -v up operator-dev
 kuberep -v run --scenario batch-burst --seed 7
 ```
 
-It sets the log level to INFO: each external command (kind, kwokctl, kubectl, helm, docker) is
+It sets the log level to DEBUG (and shows the traceback of an unexpected error): each external command (kind, kwokctl, kubectl, helm, docker) is
 logged as `INFO kuberep.tools: $ <command>`, plus progress messages from the Lab, runners and
 components. A few polling commands are run quietly and not logged.
 

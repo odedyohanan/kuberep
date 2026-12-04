@@ -56,7 +56,7 @@ class ExperimentResult:
     scenario: str
     profile: str
     stack: str | None
-    status: str  # succeeded | failed | timeout | interrupted
+    status: str  # succeeded | incomplete | failed | timeout | interrupted
     started: float
     ended: float
     metrics: list[Metric] = field(default_factory=list)

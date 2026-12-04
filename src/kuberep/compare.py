@@ -112,8 +112,6 @@ class Comparison:
 
         def fmt(v: Any) -> str:
             if isinstance(v, dict) and "p50" in v:
-                return f"p50 {v['p50']} / p95 {v['p95']} / max {v['max']} (n={v['n']})"
-            if isinstance(v, dict) and "p50" in v:
                 c = f", censored {v['censored']}" if v.get("censored") else ""
                 return f"p50 {v['p50']} / p95 {v['p95']} / max {v['max']} (n={v['n']}{c})"
             return "n/a" if v is None else json.dumps(v) if isinstance(v, dict) else str(v)

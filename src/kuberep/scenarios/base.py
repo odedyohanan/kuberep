@@ -41,7 +41,7 @@ class RunContext:
 
 @dataclass
 class ScenarioOutcome:
-    status: str  # succeeded | failed | timeout
+    status: str  # succeeded | incomplete | failed | timeout
     metrics: list[Metric] = field(default_factory=list)
     semantic_notes: list[str] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)

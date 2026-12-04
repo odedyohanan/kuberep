@@ -1,6 +1,6 @@
 """Scheduling metrics computed from observed pod records.
 
-Definitions are identical across stacks (caveats in ``STACK_CAVEATS`` and in comparison reports):
+Definitions are identical across stacks (caveats in ``kuberep.compare.METRIC_CAVEATS`` and in comparison reports):
 
   submit            client time the job object's create request was sent (measured)
   admitted          stack admission time, if the stack has an admission layer (Kueue)
