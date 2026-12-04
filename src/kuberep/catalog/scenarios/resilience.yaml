@@ -1,0 +1,76 @@
+# Controlled-failure scenarios (runner: kuberep/scenarios/resilience.py). Same call graph and
+# fortio traffic as the network scenarios, plus a deterministic native fault at fault_at_s:
+#   fault: pod-kill (delete the target's pods; Deployment replaces them) | scale-to-zero (outage_s)
+#   target: svcN | entry | leaf  (named call-graph node)
+# Only run-labelled objects owned by KubeREP are touched.
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: pod-kill-recovery
+  description: Kill the pod of a named call-graph service at time T under live traffic; measure error window and recovery.
+status: experimental
+spec:
+  type: resilience
+  requires_capabilities: [real-network, real-containers]
+  parameters:
+    graph: {type: str, default: chain, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 3, minimum: 1, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: any, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 50, minimum: 1, maximum: 5000}
+    concurrency: {type: int, default: 2, minimum: 1, maximum: 64}
+    duration_s: {type: float, default: 30, minimum: 5, maximum: 1800}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 65536}
+    request_timeout_s: {type: float, default: 1, minimum: 0.1}
+    echo_delay: {type: str, default: "0"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: true, description: "always on for resilience scenarios"}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+    fault: {type: str, default: pod-kill, choices: [pod-kill, scale-to-zero]}
+    target: {type: str, default: leaf, description: "svcN | entry | leaf"}
+    fault_at_s: {type: float, default: 10, minimum: 0.5}
+    outage_s: {type: float, default: 5, minimum: 0, description: "scale-to-zero only"}
+    kill_grace_s: {type: int, default: 0, minimum: 0, description: "pod delete grace period (0 = immediate)"}
+    steady_window_s: {type: float, default: 2, minimum: 0.1}
+  expected_observations: [errors start right after the fault, success resumes once a replacement pod is Ready]
+  completion: the load Job finishes; recovery is computed from the per-request access log
+  timeout: 600
+  metrics: [error_window_s, recovery_time_s, time_to_first_success_s, requests_failed_after_fault,
+            replacement_ready_after_s, endpoints_restored_after_s, baseline_latency_p50_ms]
+  smoke: {services: 2, duration_s: 15, fault_at_s: 4}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: service-outage-recovery
+  description: Scale a named call-graph service to zero for outage_s seconds under live traffic, then restore it.
+status: experimental
+spec:
+  type: resilience
+  requires_capabilities: [real-network, real-containers]
+  parameters:
+    graph: {type: str, default: chain, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 3, minimum: 1, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: any, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 50, minimum: 1, maximum: 5000}
+    concurrency: {type: int, default: 2, minimum: 1, maximum: 64}
+    duration_s: {type: float, default: 30, minimum: 5, maximum: 1800}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 65536}
+    request_timeout_s: {type: float, default: 1, minimum: 0.1}
+    echo_delay: {type: str, default: "0"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: true, description: "always on for resilience scenarios"}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+    fault: {type: str, default: scale-to-zero, choices: [pod-kill, scale-to-zero]}
+    target: {type: str, default: svc1, description: "svcN | entry | leaf"}
+    fault_at_s: {type: float, default: 8, minimum: 0.5}
+    outage_s: {type: float, default: 6, minimum: 0}
+    kill_grace_s: {type: int, default: 0, minimum: 0}
+    steady_window_s: {type: float, default: 2, minimum: 0.1}
+  expected_observations: [error window >= outage_s, recovery after replicas are restored and Ready]
+  completion: the load Job finishes; recovery is computed from the per-request access log
+  timeout: 600
+  metrics: [error_window_s, recovery_time_s, requests_failed_after_fault, endpoints_empty_after_s,
+            endpoints_restored_after_s]
+  smoke: {services: 2, duration_s: 18, fault_at_s: 4, outage_s: 4}
