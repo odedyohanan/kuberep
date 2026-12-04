@@ -110,10 +110,7 @@ def resolve_env(name: str | None) -> EnvState:
     name = name or os.environ.get("KUBEREP_ENV")
     if not name:
         envs = [e for e in EnvState.list() if e.status != "destroyed"]
-        if len(envs) == 1:
-            name = envs[0].name
-        else:
-            name = get_current()
+        name = envs[0].name if len(envs) == 1 else get_current()
     if not name:
         raise EnvironmentNotFound(
             "no environment selected", hint="pass --env NAME or run `kuberep up PROFILE` first"
