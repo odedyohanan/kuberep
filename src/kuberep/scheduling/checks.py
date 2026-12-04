@@ -244,3 +244,38 @@ def verify_removed(kube: Kube, comp: Component, scheduler_name: str | None = Non
         left += [f"pod/{p.metadata.namespace}/{p.metadata.name} (schedulerName={scheduler_name})"
                  for p in pods if p.spec.scheduler_name == scheduler_name]
     return left
+
+
+# ---------------------------------------------------------------------------------------- kai
+
+
+@functional_check("kai-gpu-job")
+def kai_gpu_job(kube: Kube, comp: Component) -> str:
+    kube.ensure_namespace(CHECK_NAMESPACE)
+    labels = {**OWNED_LABELS, CHECK_LABEL: "kai", "kai.scheduler/queue": "default-queue"}
+    spec = _pod_spec(kube, "kai-scheduler")
+    gpu_nodes = [n for n in kube.nodes() if float((n.status.allocatable or {}).get("nvidia.com/gpu", "0") or 0) > 0]
+    if gpu_nodes:
+        spec["containers"][0]["resources"] = {"requests": {"cpu": "10m", "memory": "16Mi", "nvidia.com/gpu": "1"},
+                                              "limits": {"nvidia.com/gpu": "1"}}
+    job = {"apiVersion": "batch/v1", "kind": "Job",
+           "metadata": {"name": "kuberep-kai-check", "namespace": CHECK_NAMESPACE, "labels": labels},
+           "spec": {"parallelism": 2, "completions": 2, "backoffLimit": 0,
+                    "template": {"metadata": {"labels": labels}, "spec": spec}}}
+    t0 = time.monotonic()
+    try:
+        # the queue controller creates default-queue shortly after the operator starts
+        _wait("KAI default-queue", lambda: bool(kube.custom.get_cluster_custom_object(
+            "scheduling.run.ai", "v2", "queues", "default-queue")))
+        kube.apply_objects([job])
+        sel = f"{CHECK_LABEL}=kai"
+        _wait("2 KAI pods bound", lambda: len(_bound_pods(kube, sel)) >= 2)
+        pods = _bound_pods(kube, sel)
+        if any(p.spec.scheduler_name != "kai-scheduler" for p in pods):
+            raise ComponentError("KAI check pods were not handled by kai-scheduler")
+        return (f"2-pod Job ({'1 GPU/pod' if gpu_nodes else 'no GPU'}) bound by kai-scheduler in "
+                f"{time.monotonic() - t0:.1f}s on {sorted({p.spec.node_name for p in pods})}")
+    finally:
+        kube.kubectl("delete", "jobs.batch", "-n", CHECK_NAMESPACE, "--all", "--ignore-not-found",
+                     "--wait=true", "--timeout=60s", check=False, timeout=120)
+        _cleanup_namespace(kube)
