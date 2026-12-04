@@ -16,6 +16,18 @@ spec:
   workload_sources: [synthetic, trace]
   collectors: [kubernetes-events, scheduling-metrics]
   reset_strategy: namespace
+  kubernetes_version: v1.36.1
+  # Measured with `docker stats` (macOS arm64, Colima 8 CPU / 16 GiB, kwokctl v0.8.0, K8s v1.36.1);
+  # see docs/resource-requirements.md. 50 nodes idle: 310 MiB; 200 nodes idle: 357 MiB;
+  # 200 nodes with 233 running pods: 434 MiB. Ready in ~13 s with cached images.
+  resources:
+    memory: 310Mi
+    memory_base: 300Mi
+    memory_per_virtual_node: 1Mi
+    cpus: "1"
+    startup_seconds: "13"
+  platforms_validated: [darwin-arm64]
+  validation_evidence: docs/engineering/evidence/agent-c-infra.md
   limitations:
     - Nodes are KWOK virtual nodes; no container ever runs. Pod completion is simulated from declared durations.
     - Only the default kube-scheduler is supported here; Volcano/Kueue controllers need real nodes (use batch-scheduling).
