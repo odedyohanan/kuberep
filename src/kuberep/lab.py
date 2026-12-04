@@ -83,7 +83,7 @@ class Lab:
         if isinstance(topology, dict):
             topology = TopologyRef.model_validate(topology)
         topo = self.catalog.resolve_topology(prof.spec.topology, topology)
-        version = kubernetes_version or prof.spec.kubernetes_version
+        version = _normalize_version(kubernetes_version or prof.spec.kubernetes_version)
         backend_name = prof.spec.backend
         if kubeconfig is not None:
             if not allow_existing:
@@ -736,6 +736,12 @@ class Lab:
         self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
         self.state.save()
         return rec
+
+
+def _normalize_version(v: str | None) -> str | None:
+    """``1.35.5`` -> ``v1.35.5`` (what servers report); image references are kept verbatim."""
+    v = (v or "").strip() or None
+    return f"v{v}" if v and v[0].isdigit() else v
 
 
 def _profile_from_state(st: EnvState, catalog: Catalog) -> tuple[Profile, TopologySpec]:

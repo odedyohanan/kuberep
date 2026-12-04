@@ -62,6 +62,14 @@ def isolated_kubeconfig_env() -> str:
     return str(home() / "no-default-kubeconfig" / "config")
 
 
+def isolated_cache_env() -> dict[str, str]:
+    """Cache directories for kubectl (KUBECACHEDIR) and helm under KUBEREP_HOME/cache."""
+    from .state import home
+
+    cache = home() / "cache"
+    return {"KUBECACHEDIR": str(cache / "kube"), "HELM_CACHE_HOME": str(cache / "helm")}
+
+
 def set_journal(path: Path | None) -> None:
     _journal.path = path
 
@@ -92,6 +100,8 @@ def run(
     # Safety (K-ARCH-11): no subprocess may ever fall back to the user's kubeconfig. Every KubeREP
     # call passes --kubeconfig explicitly; anything that forgets it sees an empty config instead.
     full_env["KUBECONFIG"] = isolated_kubeconfig_env()
+    # ... and must not write into the user's ~/.kube (kubectl discovery/http cache) or helm cache.
+    full_env.update(isolated_cache_env())
     if env:
         full_env.update(env)
     if not quiet:

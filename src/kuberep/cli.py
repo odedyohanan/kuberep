@@ -297,7 +297,12 @@ def start(env: EnvOpt = None) -> None:
 
 @app.command()
 def reset(env: EnvOpt = None, yes: Annotated[bool, typer.Option("--yes", "-y")] = False) -> None:
-    """Remove experiment state (workload namespace, stack queues) but keep cluster and components."""
+    """Remove experiment state but keep cluster and components.
+
+    Deletes the KubeREP-owned workload namespace `kuberep-workloads` with EVERYTHING in it (also
+    objects you created there yourself), the stack's queue objects and KubeREP-owned
+    PriorityClasses. Objects in other namespaces are never touched.
+    """
     _lab_destructive(env, yes, "reset").reset()
     typer.echo("reset complete")
 

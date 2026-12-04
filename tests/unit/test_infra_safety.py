@@ -118,3 +118,38 @@ def test_cluster_prefix_enforced(tmp_path: Path) -> None:
             cls(st, TopologySpec(pools=[]))
 
 
+
+
+def test_subprocess_caches_stay_out_of_the_users_home(isolated_home: Path) -> None:
+    """QA-017: kubectl's discovery cache and helm's cache live under KUBEREP_HOME/cache."""
+    proc = tools.run(["sh", "-c", 'printf "%s|%s" "$KUBECACHEDIR" "$HELM_CACHE_HOME"'], quiet=True)
+    kube_cache, helm_cache = proc.stdout.split("|")
+    kuberep_home = Path(os.environ["KUBEREP_HOME"]).resolve()
+    for p in (kube_cache, helm_cache):
+        assert Path(p).resolve().is_relative_to(kuberep_home)
+        assert not Path(p).resolve().is_relative_to(isolated_home / ".kube")
+
+
+def test_kwok_loopback_docker_shim_rewrites_only_unbound_publish_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA-002: kwokctl's `docker create --publish=<port>:6443` must bind 127.0.0.1 only."""
+    import subprocess
+
+    from kuberep.backends import kwok
+
+    # the "real docker" is a stub that prints its arguments, one per line
+    stub = tmp_path / "docker-stub"
+    stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    stub.chmod(0o755)
+    monkeypatch.setattr(kwok.shutil, "which", lambda _: str(stub))
+    shim = kwok.write_loopback_docker_shim(tmp_path / "bin")
+
+    def run(*args: str) -> list[str]:
+        return subprocess.run(["sh", str(shim), *args], capture_output=True, text=True, check=True).stdout.split()
+
+    assert run("create", "--name=x", "--publish=40001:6443/tcp", "img") == [
+        "create", "--name=x", "--publish=127.0.0.1:40001:6443/tcp", "img"]
+    assert run("create", "--publish=127.0.0.1:5:6") == ["create", "--publish=127.0.0.1:5:6"]
+    assert run("create", "--publish=[::1]:5:6") == ["create", "--publish=[::1]:5:6"]
+    assert run("ps", "--publish=1:2") == ["ps", "--publish=1:2"]
