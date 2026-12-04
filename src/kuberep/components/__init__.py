@@ -152,10 +152,53 @@ def is_installed(kube: Kube, comp: Component) -> bool:
         return False
 
 
-def uninstall(kube: Kube, comp: Component) -> None:
-    """Remove a component and its cluster-scoped leftovers (webhooks first, so deletes don't hang)."""
+def detect_present(kube: Kube, comp: Component) -> list[str]:
+    """Evidence that (parts of) a component already exist in the cluster, e.g. installed by the user.
+
+    Used before installing so KubeREP never upgrades/overwrites a release or CRD set it does not own.
+    """
+    spec = comp.spec
+    found: list[str] = []
+    ns = spec.namespace or "default"
+    if spec.install.type == "helm":
+        release = spec.install.release or comp.metadata.name
+        proc = kube.helm("list", "-A", "-q", "--filter", f"^{release}$")
+        if release in proc.stdout.split():
+            found.append(f"helm release {release}")
+    try:
+        found += [f"CRD {c}" for c in spec.readiness.crds if kube.crd_exists(c)]
+        for d in spec.readiness.deployments:
+            try:
+                kube.apps.read_namespaced_deployment(d, ns)
+                found.append(f"deployment {ns}/{d}")
+            except ApiException as exc:
+                if exc.status != 404:
+                    raise
+    except ApiException as exc:
+        found.append(f"unable to inspect cluster ({exc.status})")
+    return found
+
+
+def uninstall(kube: Kube, comp: Component, *, foreign_cluster: bool = False) -> None:
+    """Remove a component and its cluster-scoped leftovers (webhooks first, so deletes don't hang).
+
+    ``foreign_cluster=True`` (the 'existing' backend) removes only the Helm release KubeREP
+    installed: no CRDs (deleting a CRD cascades to every custom resource of that type,
+    cluster-wide), no namespaces, no extra cluster-scoped objects; manifest components are refused.
+    """
     spec = comp.spec
     u = spec.uninstall
+    if foreign_cluster:
+        if spec.install.type != "helm":
+            from ..errors import SafetyError
+
+            raise SafetyError(f"refusing to delete manifest component {comp.metadata.name} from a cluster "
+                              "KubeREP does not own", hint="remove it manually if you really want to")
+        release = spec.install.release or comp.metadata.name
+        proc = kube.helm("list", "-n", spec.namespace or "default", "-q")
+        if release in proc.stdout.split():
+            kube.helm("uninstall", release, "-n", spec.namespace or "default", "--wait", "--timeout", "300s")
+        return
     for wh in u.webhook_configurations:
         kind = "validatingwebhookconfiguration" if wh.startswith("validating:") else "mutatingwebhookconfiguration"
         kube.kubectl("delete", kind, wh.split(":", 1)[1], "--ignore-not-found", "--wait=false", check=False)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import ClassVar
@@ -9,6 +10,7 @@ from ..config import Capability, TopologySpec
 from ..errors import PrerequisiteError, SafetyError
 from ..kube import Kube
 from ..state import CLUSTER_PREFIX, EnvState
+from . import docker
 
 
 class Backend(ABC):
@@ -37,13 +39,14 @@ class Backend(ABC):
     def check_prerequisites(cls) -> None:
         for t in cls.REQUIRED_TOOLS:
             tools.require(t)
-        if "docker" in cls.REQUIRED_TOOLS:
-            proc = tools.run(["docker", "info", "--format", "{{.ServerVersion}}"], check=False, timeout=30)
-            if proc.returncode != 0:
-                raise PrerequisiteError(
-                    "the Docker-compatible container runtime is not reachable",
-                    hint="start Docker Desktop / `colima start` and retry; check `docker info`",
-                )
+        if "docker" in cls.REQUIRED_TOOLS and docker.info() is None:
+            host = os.environ.get("DOCKER_HOST")
+            raise PrerequisiteError(
+                "the Docker-compatible container runtime is not reachable"
+                + (f" (DOCKER_HOST={host})" if host else ""),
+                hint="start Docker Desktop / `colima start` (or fix DOCKER_HOST / the docker context) "
+                "and check `docker info`",
+            )
 
     # ------------------------------------------------------------ contract
     @abstractmethod
@@ -63,12 +66,20 @@ class Backend(ABC):
     def start(self) -> None:
         raise NotImplementedError(f"backend '{self.NAME}' cannot stop/start")
 
-    def apply_topology(self) -> None:
+    def apply_topology(self) -> None:  # noqa: B027 - optional hook, default: nothing to do
         """Create virtual nodes / label real nodes according to the topology."""
+
+    def default_kubernetes_version(self) -> str | None:
+        """Kubernetes version used when none is requested (None: decided by the cluster)."""
+        return None
+
+    def containers(self) -> list[str]:
+        """Names of the docker containers backing this environment (empty if not container-based)."""
+        return []
 
     def wait_ready(self, timeout: float = 300) -> float:
         kube = self.kube()
-        expected = self.topology.total() + (1 if self.NAME in ("kind", "hybrid") else 0)
+        expected = self.topology.total()
         return kube.wait_for(f"{expected} Ready nodes", lambda: kube.nodes_ready(expected), timeout)
 
     def diagnostics(self, out: Path) -> list[str]:

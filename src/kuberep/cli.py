@@ -61,8 +61,8 @@ def _lab(env: str | None):
 def _main(verbose: Annotated[bool, typer.Option("--verbose", "-v", help="log every command")] = False) -> None:
     logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
-    for noisy in ("urllib3", "kubernetes"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
+    for noisy in ("urllib3", "kubernetes"):  # connection retries while a cluster (re)starts are expected noise
+        logging.getLogger(noisy).setLevel(logging.WARNING if verbose else logging.ERROR)
     from .scheduling import load_plugins
 
     load_plugins()  # plugins may register stacks, runners and collectors used by any command
@@ -211,24 +211,46 @@ def up(
                                                    help="topology override POOL[.FIELD]=VALUE")] = None,
     kubernetes_version: Annotated[str | None, typer.Option("--kubernetes-version")] = None,
     stack: Annotated[str | None, typer.Option("--stack", help="scheduling stack to install")] = None,
-    kubeconfig: Annotated[Path | None, typer.Option("--kubeconfig", help="use an existing cluster (see --allow-existing)")] = None,
+    kubeconfig: Annotated[Path | None, typer.Option("--kubeconfig",
+                                                    help="use an existing cluster (see --allow-existing)")] = None,
+    context: Annotated[str | None, typer.Option("--context", help="context of --kubeconfig to use (required)")] = None,
     allow_existing: Annotated[bool, typer.Option("--allow-existing", help="permit a non-KubeREP cluster")] = False,
+    allow_component_install: Annotated[bool, typer.Option(
+        "--allow-component-install", help="existing clusters: allow KubeREP to install components")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="validate and print the effective profile only")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Create (or resume) a persistent environment from a catalog profile."""
     from .config import TopologyRef
+    from .errors import ConfigError
     from .lab import Lab
+    from .state import EnvState
     from .topology import summarize
 
     topo = TopologyRef(parameters=_params(set_)) if set_ else None
-    lab = Lab(profile, name=name, topology=topo, kubernetes_version=kubernetes_version, persistent=True,
-              kubeconfig=kubeconfig, allow_existing=allow_existing)
+    env_name = name or profile
+    if EnvState.exists(env_name) and EnvState.load(env_name).status != "destroyed":
+        # Resume an existing environment; refuse silently different settings.
+        lab = Lab.attach(env_name)
+        if lab.profile.metadata.name != profile:
+            raise ConfigError(f"environment '{env_name}' already exists with profile '{lab.profile.metadata.name}'",
+                              hint="choose another --name or `kuberep down` it first")
+        if set_ or kubernetes_version or kubeconfig:
+            raise ConfigError(f"environment '{env_name}' already exists; topology/version/kubeconfig cannot change",
+                              hint=f"`kuberep down -e {env_name}` first, or choose another --name")
+    else:
+        lab = Lab(profile, name=name, topology=topo, kubernetes_version=kubernetes_version, persistent=True,
+                  kubeconfig=kubeconfig, context=context, allow_existing=allow_existing,
+                  allow_component_install=allow_component_install)
     if stack:
         lab.check_stack(stack)
     if dry_run:
+        from .resources import estimate
+
+        est = estimate(lab.backend_name, lab.topology, lab.profile.spec.resources)
         _out({"profile": lab.profile.model_dump(mode="json"), "backend": lab.backend_name,
-              "capabilities": sorted(c.value for c in lab.capabilities), "topology": summarize(lab.topology)},
+              "capabilities": sorted(c.value for c in lab.capabilities), "topology": summarize(lab.topology),
+              "estimated_memory_mib": est.memory_mib if est else None},
              as_json)
         return
     lab.up()
@@ -254,10 +276,26 @@ def status(env: EnvOpt = None, all_: Annotated[bool, typer.Option("--all", help=
     _out(_lab(env).status(), as_json)
 
 
+def _lab_destructive(env: str | None, yes: bool, what: str):
+    """Resolve the env for a destructive command; implicit selection only when unambiguous (K-ARCH-18)."""
+    from .errors import ConfigError
+    from .state import EnvState, resolve_env
+
+    if env is None and not yes:
+        active = [e.name for e in EnvState.list() if e.status != "destroyed"]
+        if len(active) > 1:
+            raise ConfigError(f"`{what}` needs an explicit environment when several exist",
+                              hint=f"pass --env NAME (one of: {', '.join(active)}), or --yes for the current one")
+    st = resolve_env(env)
+    if env is None and not yes and st.backend == "existing":
+        raise ConfigError(f"`{what}` on an existing (non-KubeREP) cluster needs --env {st.name}")
+    return _lab(st.name)
+
+
 @app.command()
 def down(env: EnvOpt = None, yes: Annotated[bool, typer.Option("--yes", "-y")] = False) -> None:
-    """Destroy an environment's cluster and forget it."""
-    lab = _lab(env)
+    """Destroy an environment's cluster and forget it (an existing cluster is only forgotten)."""
+    lab = _lab_destructive(env, yes, "down")
     if not yes and sys.stdin.isatty():
         typer.confirm(f"destroy environment '{lab.name}' (cluster {lab.state.cluster_name})?", abort=True)
     lab.down()
@@ -279,16 +317,23 @@ def start(env: EnvOpt = None) -> None:
 
 
 @app.command()
-def reset(env: EnvOpt = None) -> None:
-    """Remove experiment state (workload namespace, stack queues) but keep cluster and components."""
-    _lab(env).reset()
+def reset(env: EnvOpt = None, yes: Annotated[bool, typer.Option("--yes", "-y")] = False) -> None:
+    """Remove experiment state but keep cluster and components.
+
+    Deletes the KubeREP-owned workload namespace `kuberep-workloads` with EVERYTHING in it (also
+    objects you created there yourself), the stack's queue objects and KubeREP-owned
+    PriorityClasses. Objects in other namespaces are never touched.
+    """
+    _lab_destructive(env, yes, "reset").reset()
     typer.echo("reset complete")
 
 
 @app.command()
 def kubeconfig(env: EnvOpt = None) -> None:
     """Print the path of the environment's isolated kubeconfig (use with `kubectl --kubeconfig`)."""
-    typer.echo(_lab(env).kubeconfig)
+    from .state import resolve_env
+
+    typer.echo(resolve_env(env).kubeconfig)
 
 
 @app.command()
@@ -340,9 +385,10 @@ def component_install(name: str, env: EnvOpt = None, as_json: JsonOpt = False) -
 
 
 @component_app.command("remove")
-def component_remove(name: str, env: EnvOpt = None) -> None:
-    """Uninstall a component and its cluster-scoped leftovers."""
-    _lab(env).remove_component(name)
+def component_remove(name: str, env: EnvOpt = None,
+                     yes: Annotated[bool, typer.Option("--yes", "-y")] = False) -> None:
+    """Uninstall a component and its cluster-scoped leftovers (only components KubeREP installed)."""
+    _lab_destructive(env, yes, "component remove").remove_component(name)
     typer.echo(f"removed {name}")
 
 
@@ -380,7 +426,7 @@ def run(
         try:
             result = lab.run_experiment(exp)
         finally:
-            if not exp.execution.keep_environment:
+            if not exp.execution.keep_environment and lab.created:  # never destroy an env we only attached
                 lab.down()
     else:
         if not scenario:
@@ -416,9 +462,15 @@ def compare(
     names = [s.strip() for s in stacks.split(",") if s.strip()]
     created = False
     if profile:
-        lab = Lab(profile, name=env, persistent=True, results_dir=results)
-        created = lab.state.status != "ready"
+        from .state import EnvState
+
+        env_name = env or profile
+        if EnvState.exists(env_name) and EnvState.load(env_name).status != "destroyed":
+            lab = Lab.attach(env_name, results_dir=results)
+        else:
+            lab = Lab(profile, name=env, persistent=True, results_dir=results)
         lab.up()
+        created = lab.created  # decided by up(): True only if it provisioned the cluster
     else:
         lab = _lab(env)
         lab.results_dir = results

@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from ..config import Capability
-from ..topology import kwok_nodes
+from ..topology import NODE_KIND_LABEL, kwok_nodes
 from .kind import KindBackend
 
 VENDOR = Path(__file__).resolve().parent.parent / "catalog" / "vendor" / "kwok-v0.8.0"
 KWOK_NAMESPACE = "kube-system"
+SYSTEM_DAEMONSETS = ("kindnet", "kube-proxy")
+LARGE_FLEET_NODES = 250
+LARGE_POD_SUBNET = "10.240.0.0/12"
 
 
 def kwok_stage_files() -> list[Path]:
@@ -46,8 +50,32 @@ class HybridBackend(KindBackend):
             timeout=300,
         )
 
+    def cluster_config(self) -> dict:
+        cfg = super().cluster_config()
+        # kind's default pod subnet 10.244.0.0/16 with /24 per node allows only 256 nodes; the
+        # node-ipam controller also allocates a podCIDR to every KWOK node. Larger virtual fleets
+        # get a /12 (4096 node CIDRs). 10.240.0.0/12 does not overlap kind's service CIDR.
+        if self.topology.total() + 1 > LARGE_FLEET_NODES:
+            cfg["networking"] = {"podSubnet": LARGE_POD_SUBNET}
+        return cfg
+
+    def keep_system_daemonsets_off_virtual_nodes(self) -> None:
+        """kindnet and kube-proxy tolerate every taint, so each KWOK node would get two fake system
+        pods (eating 'pods' allocatable and doubling the pod count). Pin them to non-virtual nodes."""
+        kube = self.kube()
+        affinity = {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {"nodeSelectorTerms": [
+            {"matchExpressions": [{"key": NODE_KIND_LABEL, "operator": "NotIn", "values": ["virtual"]}]}]}}}
+        patch = json.dumps({"spec": {"template": {"spec": {"affinity": affinity}}}})
+        for ds in SYSTEM_DAEMONSETS:
+            proc = kube.kubectl("get", "daemonset", "-n", "kube-system", ds, "--ignore-not-found", "-o", "name")
+            if proc.stdout.strip():
+                kube.kubectl("patch", "daemonset", "-n", "kube-system", ds, "--type", "merge", "-p", patch)
+                kube.kubectl("rollout", "status", "daemonset", "-n", "kube-system", ds, "--timeout=180s",
+                             timeout=240)
+
     def apply_topology(self) -> None:
         super().apply_topology()
         if self.topology.virtual_pools:
+            self.keep_system_daemonsets_off_virtual_nodes()
             self.install_kwok()
             self.kube().apply_objects(kwok_nodes(self.topology))

@@ -13,13 +13,22 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+import urllib3
 import yaml
 from kubernetes import client, config
 from kubernetes.client.rest import ApiException
 
 from . import tools
 from .errors import ComponentError, ExperimentTimeout
-from .safety import OWNED_LABELS, assert_isolated_kubeconfig
+from .safety import OWNED_LABELS, assert_isolated_kubeconfig, assert_owned
+
+ENV_MARKER = "kuberep-env"
+
+
+def _describe(exc: Exception) -> str:
+    if isinstance(exc, ApiException):
+        return f"{exc.status} {exc.reason}"
+    return f"{type(exc).__name__}: {str(exc)[:200]}"
 
 
 class Kube:
@@ -82,6 +91,32 @@ class Kube:
         except ApiException as exc:
             if exc.status != 409:
                 raise
+            # Never silently adopt a namespace someone else created.
+            assert_owned(self.core.read_namespace(name).metadata.labels, f"namespace {name}")
+
+    # ------------------------------------------------------------- environment identity
+
+    def write_env_marker(self, env: str, uid: str) -> None:
+        """Record which KubeREP environment owns this cluster (ConfigMap kube-system/kuberep-env)."""
+        body = client.V1ConfigMap(
+            metadata=client.V1ObjectMeta(name=ENV_MARKER, namespace="kube-system", labels=dict(OWNED_LABELS)),
+            data={"env": env, "uid": uid},
+        )
+        try:
+            self.core.create_namespaced_config_map("kube-system", body)
+        except ApiException as exc:
+            if exc.status != 409:
+                raise
+            self.core.replace_namespaced_config_map(ENV_MARKER, "kube-system", body)
+
+    def read_env_marker(self) -> dict[str, str] | None:
+        try:
+            cm = self.core.read_namespaced_config_map(ENV_MARKER, "kube-system")
+        except ApiException as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return dict(cm.data or {})
 
     def namespace_exists(self, name: str) -> bool:
         try:
@@ -122,10 +157,12 @@ class Kube:
                 if predicate():
                     return time.monotonic() - start
                 last_exc = None
-            except ApiException as exc:  # transient API errors during startup
+            except (ApiException, urllib3.exceptions.HTTPError, OSError) as exc:
+                # transient during startup/restart: 5xx, connection refused, TLS EOF while the
+                # apiserver behind a freshly started container is not serving yet
                 last_exc = exc
             if time.monotonic() - start > timeout:
-                detail = f" (last error: {last_exc.status} {last_exc.reason})" if last_exc else ""
+                detail = f" (last error: {_describe(last_exc)})" if last_exc else ""
                 if error is ExperimentTimeout:
                     raise ExperimentTimeout(f"timed out after {timeout:.0f}s waiting for {what}{detail}")
                 raise error(f"timed out after {timeout:.0f}s waiting for {what}{detail}")

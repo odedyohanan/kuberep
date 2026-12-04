@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import platform
 import shutil
-import subprocess
 import urllib.request
 from typing import Any
 
@@ -23,31 +22,69 @@ OPTIONAL = {
 
 
 def _docker() -> dict[str, Any]:
-    if not tools.which("docker"):
-        return {"ok": False, "error": "docker CLI not found"}
-    try:
-        proc = subprocess.run(
-            ["docker", "info", "--format", "{{json .}}"], capture_output=True, text=True, timeout=20
-        )
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "docker info timed out"}
-    if proc.returncode != 0:
-        return {"ok": False, "error": "container runtime not reachable (start Docker Desktop / colima)"}
-    import json
+    from .backends import docker
+    from .resources import docker_capacity
 
-    info = json.loads(proc.stdout)
+    if not tools.which("docker"):
+        return {"ok": False, "error": "docker CLI not found", "hint": tools.INSTALL_HINTS["docker"]}
+    info = docker.info()
+    if info is None:
+        host = os.environ.get("DOCKER_HOST")
+        return {"ok": False, "error": "container runtime not reachable"
+                + (f" at DOCKER_HOST={host}" if host else ""),
+                "hint": "start Docker Desktop / `colima start`, or fix DOCKER_HOST / `docker context use`"}
     mem_gb = round(info.get("MemTotal", 0) / 2**30, 1)
-    out = {
+    out: dict[str, Any] = {
         "ok": True,
         "server_version": info.get("ServerVersion"),
+        "operating_system": info.get("OperatingSystem"),
         "os_type": info.get("OSType"),
         "architecture": info.get("Architecture"),
         "cpus": info.get("NCPU"),
         "memory_gb": mem_gb,
         "cgroup_version": info.get("CgroupVersion"),
+        "containers_running": info.get("ContainersRunning"),
     }
+    cap = docker_capacity()
+    if cap is not None:
+        out["memory_used_by_containers_gb"] = round(cap.used_mib / 1024, 1)
+        out["memory_available_gb"] = round(cap.available_mib / 1024, 1)
+    warnings = []
     if mem_gb and mem_gb < 6:
-        out["warning"] = "less than 6 GB for containers: hybrid profiles with Volcano/Kueue may not fit"
+        warnings.append("less than 6 GB for containers: hybrid profiles with Volcano/Kueue may not fit "
+                        "(e.g. `colima start --memory 8`)")
+    if (info.get("NCPU") or 0) < 4:
+        warnings.append("fewer than 4 CPUs for containers: environment start-up will be slow")
+    if cap is not None and cap.available_mib < 2048:
+        warnings.append(f"only {cap.available_mib / 1024:.1f} GB of container memory free; stop other "
+                        "environments (`kuberep status --all`) before starting a new one")
+    if warnings:
+        out["warnings"] = warnings
+    return out
+
+
+def _profile_fit(capacity_ok: bool) -> dict[str, Any]:
+    """Estimated memory of each catalog profile at its default topology vs. free Docker memory."""
+    from .catalog import Catalog
+    from .resources import docker_capacity, estimate
+
+    try:
+        cat = Catalog.load()
+    except Exception as exc:  # noqa: BLE001 - doctor must not crash on a broken user catalog
+        return {"error": f"catalog not loadable: {exc}"}
+    cap = docker_capacity() if capacity_ok else None
+    out: dict[str, Any] = {}
+    for name, prof in sorted(cat.profiles.items()):
+        try:
+            est = estimate(prof.spec.backend, cat.resolve_topology(prof.spec.topology), prof.spec.resources)
+        except Exception:  # noqa: BLE001
+            continue
+        if est is None:
+            continue
+        row: dict[str, Any] = {"estimated_memory_mib": est.memory_mib}
+        if cap is not None:
+            row["fits_now"] = est.memory_mib <= cap.available_mib
+        out[name] = row
     return out
 
 
@@ -100,5 +137,6 @@ def run_doctor() -> dict[str, Any]:
         "kwok": ok and report["tools"]["kwokctl"]["found"],
     }
     report["backends_available"] = backends
+    report["profile_memory_estimates"] = _profile_fit(report["container_runtime"]["ok"])
     report["ok"] = bool(ok and any(backends.values()))
     return report
