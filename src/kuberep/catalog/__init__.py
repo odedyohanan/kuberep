@@ -138,8 +138,15 @@ class Catalog:
     def validate_all(self) -> list[str]:
         """Cross-reference validation. Returns a list of problems (empty = OK)."""
         from ..backends import backend_capabilities
+        from ..scenarios import RUNNERS
+        from ..scheduling import load_plugins
 
+        load_plugins()
         problems: list[str] = []
+        for sc in self.scenarios.values():
+            if sc.spec.type not in RUNNERS:
+                problems.append(f"scenario {sc.metadata.name}: no runner for type '{sc.spec.type}' "
+                                f"(available: {', '.join(sorted(RUNNERS))})")
         for p in self.profiles.values():
             n = p.metadata.name
             try:

@@ -81,7 +81,7 @@ metadata:
   name: my-burst
   description: Two bursts of jobs.
 spec:
-  type: batch                     # selects the runner: batch | network | resilience | reconciliation | churn
+  type: batch                     # selects the runner by its TYPE: batch | network | resilience | reconciliation | <plugin>
   requires_capabilities: [control-plane]
   parameters:
     jobs: {type: int, default: 100, minimum: 1, maximum: 1000}
@@ -123,17 +123,10 @@ imported:
 | `KUBEREP_PLUGINS=pkg.mod1,pkg.mod2` (comma separated module names, must be importable) | `kuberep.scheduling.load_plugins()` |
 | `import my_plugin` in your own code (Python SDK, pytest) | when you import it |
 
-`load_plugins()` runs once per process, the first time the stack registry is consulted:
-`get_stack()` (called by `Lab` construction when the profile sets `scheduling_stack`, by stack
-switching and by batch runs), `kuberep stack list`, `kuberep catalog list stacks` and
-`kuberep catalog validate`. An entry point loads its target module, so anything else that module
-registers (a functional check, a collector) is registered too.
-
-Collectors and runners have no loader of their own. With the CLI they are found only if the module
-was loaded by `load_plugins()` before the lookup, which in practice means the profile must set
-`spec.scheduling_stack`. For example, a collector named in an experiment on `network-research`
-(which has no `scheduling_stack`) is rejected as `unknown collector(s)` even with `KUBEREP_PLUGINS`
-set. With the Python SDK, import the module yourself.
+`load_plugins()` runs once per process. The CLI calls it at startup for every command, and
+`kuberep catalog validate` and `get_stack()` call it too, so a plugin module can register stacks,
+scenario runners, collectors and functional checks in one place. With the Python SDK, either set
+`KUBEREP_PLUGINS` before creating a `Lab` or import your module yourself.
 
 ## Adding a scheduling stack
 
@@ -270,10 +263,8 @@ ends the run as `failed` with its message; any other exception too, with its typ
 Every module in `src/kuberep/scenarios/` except `base` is imported when the package is imported, so
 in-tree runners register themselves by being placed there.
 
-`spec.type` is a closed set in `config.py` (`batch`, `network`, `resilience`, `reconciliation`,
-`churn`). A runner with any other `TYPE` cannot be selected by a catalog Scenario without changing
-that list. `churn` is accepted by the schema but has no built-in runner, so it is the type to use for
-an out-of-tree runner today. Registering a `TYPE` that already exists replaces the built-in runner.
+`spec.type` is any lowercase name; `kuberep catalog validate` reports scenarios whose type has no
+registered runner. Registering a `TYPE` that already exists replaces the built-in runner.
 
 ```python
 # my_kuberep_ext/runner.py
@@ -360,8 +351,7 @@ class NamespaceCountCollector(Collector):
                        provenance="measured", source="core/v1 namespaces")]
 ```
 
-Remember the loading caveat above: with the CLI, a collector in `KUBEREP_PLUGINS` is only visible
-for profiles that set `scheduling_stack`. With the SDK, import it and pass
+With the CLI, list the module in `KUBEREP_PLUGINS`. With the SDK, import it and pass
 `lab.run(..., collectors=["kubernetes-events", "namespace-count"])`.
 
 ## Adding a component functional check

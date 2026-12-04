@@ -59,8 +59,13 @@ def _lab(env: str | None):
 
 @app.callback()
 def _main(verbose: Annotated[bool, typer.Option("--verbose", "-v", help="log every command")] = False) -> None:
-    logging.basicConfig(level=logging.INFO if verbose else logging.WARNING,
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
+    for noisy in ("urllib3", "kubernetes"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    from .scheduling import load_plugins
+
+    load_plugins()  # plugins may register stacks, runners and collectors used by any command
 
 
 # ------------------------------------------------------------------ doctor
@@ -138,7 +143,7 @@ def catalog_validate(as_json: JsonOpt = False) -> None:
 
 
 @app.command()
-def schema(kind: Annotated[str, typer.Argument(help="Profile|Topology|Component|Scenario|Experiment")]) -> None:
+def schema(kind: Annotated[str, typer.Argument(help="Profile|Topology|Component|Scenario|Trace|Experiment")]) -> None:
     """Print the JSON Schema of a configuration kind."""
     from .config import KINDS
 

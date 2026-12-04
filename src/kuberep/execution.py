@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import tools
-from .errors import CapabilityError, ConfigError, ExperimentError, KubeREPError
+from .errors import CapabilityError, ConfigError, ExperimentError, ExperimentTimeout, KubeREPError
 from .observe.clock import anchor
 from .observe.collectors import COLLECTORS, validate_collectors
 from .results import ArtifactWriter, ExperimentResult, host_info, new_run_id
@@ -270,6 +270,8 @@ def execute(
         except KeyboardInterrupt:
             interrupted = True
             result.status, result.error = "interrupted", "interrupted (SIGINT/SIGTERM)"
+        except (ExperimentTimeout, TimeoutError) as exc:
+            result.status, result.error = "timeout", str(exc) or "timed out"
         except KubeREPError as exc:
             result.status, result.error = "failed", str(exc)
         except Exception as exc:  # noqa: BLE001 - never return fabricated success

@@ -49,6 +49,7 @@ def load_plugins() -> None:
     _loaded = True
     for ep in entry_points(group="kuberep.stacks"):
         register(ep.load())
+    # KUBEREP_PLUGINS modules may register stacks, scenario runners and collectors.
     for mod in filter(None, os.environ.get("KUBEREP_PLUGINS", "").split(",")):
         importlib.import_module(mod.strip())
 

@@ -1,5 +1,5 @@
 # Batch-arrival scheduling scenarios. All share the 'batch' runner; parameters select the workload.
-# Common parameters (see docs/scenarios.md):
+# Common parameters (see docs/architecture/metrics.md):
 #   target: virtual (KWOK nodes, simulated execution) | real (containers run `sleep`)
 #   time_scale: multiply arrival offsets (0.5 = twice as fast)
 #   complete_on: completed | placed;  stall_s: stop observing after this long without change
