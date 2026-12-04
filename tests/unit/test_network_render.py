@@ -117,6 +117,23 @@ def test_load_args_and_client_job():
     assert job["spec"]["template"]["metadata"]["labels"][RUN_LABEL] == RUN
 
 
+def test_network_chaos_is_run_scoped():
+    from kuberep.scenarios.network import SERVICE_LABEL, render_network_chaos
+
+    obj = render_network_chaos("delay-s", namespace=NS, run_id=RUN, service="svc1-s", delay_ms=50, jitter_ms=2.5)
+    assert obj["kind"] == "NetworkChaos" and obj["metadata"]["labels"][RUN_LABEL] == RUN
+    sel = obj["spec"]["selector"]
+    assert sel["namespaces"] == [NS]
+    assert sel["labelSelectors"] == {SERVICE_LABEL: "svc1-s", RUN_LABEL: RUN}
+    assert obj["spec"]["delay"] == {"latency": "50ms", "correlation": "0", "jitter": "2.5ms"}
+    assert "duration" not in obj["spec"]  # active until the runner deletes it
+    cat = Catalog.load()
+    assert cat.scenario("latency-injection").spec.requires_components == ["chaos-mesh"]
+    comp = cat.component("chaos-mesh").spec
+    assert comp.install.values["chaosDaemon"]["runtime"] == "containerd"
+    assert comp.install.values["images"]["registry"] == "ghcr.io"
+
+
 def _req(t_s: float, ok: bool, lat: float = 0.001, code: str | None = None):
     return {"timestamp": int(t_s * 1e9), "ok": ok, "latency": lat, "details": code or ("200" if ok else "-1")}
 

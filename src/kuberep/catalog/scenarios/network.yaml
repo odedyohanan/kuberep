@@ -122,3 +122,36 @@ spec:
   timeout: 600
   metrics: [hops_cross_node, latency_p50_ms, latency_p99_ms, request_rate_actual_rps]
   smoke: {qps: 50, concurrency: 2, duration_s: 5}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: latency-injection
+  description: Baseline load, then the same load with a Chaos Mesh NetworkChaos delay on one call-graph service.
+status: experimental
+spec:
+  type: network
+  requires_capabilities: [real-network, real-containers]
+  requires_components: [chaos-mesh]
+  parameters:
+    graph: {type: str, default: chain, choices: [client-server, chain, fanout]}
+    services: {type: int, default: 2, minimum: 1, maximum: 20}
+    replicas: {type: int, default: 1, minimum: 1, maximum: 10}
+    placement: {type: str, default: any, choices: [any, same-node, cross-node]}
+    qps: {type: float, default: 50, minimum: 1, maximum: 5000}
+    concurrency: {type: int, default: 2, minimum: 1, maximum: 256}
+    duration_s: {type: float, default: 15, minimum: 1, maximum: 3600}
+    payload_bytes: {type: int, default: 0, minimum: 0, maximum: 262144}
+    request_timeout_s: {type: float, default: 3, minimum: 0.1}
+    echo_delay: {type: str, default: "0"}
+    termination_grace_s: {type: int, default: 5, minimum: 0}
+    access_log: {type: bool, default: false}
+    ready_timeout_s: {type: float, default: 180, minimum: 10}
+    inject_delay_ms: {type: float, default: 50, minimum: 0.1, maximum: 10000}
+    inject_jitter_ms: {type: float, default: 0, minimum: 0}
+    inject_target: {type: str, default: leaf, description: "svcN | entry | leaf"}
+  expected_observations: [latency_delta_p50_ms close to inject_delay_ms; no errors]
+  completion: both load Jobs finish; NetworkChaos deleted before the services
+  timeout: 900
+  metrics: [baseline_latency_p50_ms, latency_p50_ms, latency_delta_p50_ms, latency_delta_p99_ms, chaos_injected_after_s]
+  smoke: {duration_s: 6, inject_delay_ms: 30}
