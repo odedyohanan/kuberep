@@ -10,7 +10,8 @@ import json
 import os
 import re
 import time
-from dataclasses import asdict, dataclass, field
+import uuid
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from .errors import ConfigError, EnvironmentNotFound
@@ -51,6 +52,15 @@ class EnvState:
     components: list[str] = field(default_factory=list)
     effective_profile: dict = field(default_factory=dict)
     deployed: list[dict] = field(default_factory=list)
+    # Random id written into the cluster at creation (ConfigMap kube-system/kuberep-env) and
+    # verified before KubeREP adopts or destroys it, so a same-named cluster created by another
+    # KUBEREP_HOME (or by hand) is never mistaken for this environment.
+    uid: str = field(default_factory=lambda: uuid.uuid4().hex)
+    persistent: bool = True
+    kubernetes_version: str | None = None
+    context: str | None = None  # 'existing' backend: the registered context name
+    allow_component_install: bool = False  # 'existing' backend opt-in
+    component_owners: dict[str, str] = field(default_factory=dict)  # name -> kuberep | preexisting
 
     @property
     def dir(self) -> Path:
@@ -69,7 +79,17 @@ class EnvState:
             raise EnvironmentNotFound(
                 f"no KubeREP environment named '{name}'", hint="run `kuberep status` to list environments"
             )
-        return cls(**json.loads(path.read_text()))
+        return cls.from_dict(json.loads(path.read_text()))
+
+    @classmethod
+    def from_dict(cls, data: dict) -> EnvState:
+        """Tolerant of unknown keys (newer state files) and missing ones (older state files)."""
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
+
+    @classmethod
+    def exists(cls, name: str) -> bool:
+        return (envs_dir() / name / "state.json").exists()
 
     @classmethod
     def list(cls) -> list[EnvState]:
@@ -77,7 +97,7 @@ class EnvState:
         if envs_dir().exists():
             for p in sorted(envs_dir().glob("*/state.json")):
                 try:
-                    out.append(cls(**json.loads(p.read_text())))
+                    out.append(cls.from_dict(json.loads(p.read_text())))
                 except (ValueError, TypeError):
                     continue
         return out
@@ -110,10 +130,7 @@ def resolve_env(name: str | None) -> EnvState:
     name = name or os.environ.get("KUBEREP_ENV")
     if not name:
         envs = [e for e in EnvState.list() if e.status != "destroyed"]
-        if len(envs) == 1:
-            name = envs[0].name
-        else:
-            name = get_current()
+        name = envs[0].name if len(envs) == 1 else get_current()
     if not name:
         raise EnvironmentNotFound(
             "no environment selected", hint="pass --env NAME or run `kuberep up PROFILE` first"
