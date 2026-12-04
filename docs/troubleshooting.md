@@ -311,3 +311,53 @@ tail -n 5 ~/.kuberep/envs/<env>/commands.jsonl
 A non-zero `rc` marks the failing command. Its last stderr lines are also in the error message
 (`command failed (exit <rc>): <command>`). For cluster-side state use
 `kuberep diagnostics -o DIR` (nodes, pods, events, workload logs) and `kuberep logs`.
+
+## kwok: "apiserver container ... is not healthy" with "is a directory" in its log
+
+kwokctl bind-mounts certificates and kubeconfigs from `KUBEREP_HOME` into the control-plane
+containers. On macOS the Docker VM (Docker Desktop, Colima) only sees shared directories (by
+default the home directory); files elsewhere, e.g. a temp dir under `/var/folders`, appear as
+empty directories in the container and the apiserver crash-loops. KubeREP watches the
+container's restart count, fails within seconds and prints this hint. Fix: put `KUBEREP_HOME`
+under a shared directory (the default `~/.kuberep` is fine) or share the directory with the VM.
+
+## Not enough memory / Docker VM sizing
+
+`kuberep up` estimates the environment's container memory (from the profile's measured
+`spec.resources`, else a per-backend model) and refuses to start when it exceeds the memory
+currently free in the Docker VM. Options: shrink the topology (`-t fleet.count=50`), stop or
+destroy other environments, or enlarge the VM (e.g. `colima stop && colima start --cpu 8
+--memory 16`). `KUBEREP_SKIP_RESOURCE_CHECK=1` starts anyway. Measured footprints are in
+`docs/resource-requirements.md`; 8 GiB is enough for any single built-in environment, the
+hybrid profiles with Volcano/Kueue need more than the bare backend numbers.
+
+## kwok environment never becomes ready / "apiserver container ... is not running"
+
+KubeREP shows the apiserver container's last log lines. Common causes: a host-port collision
+(KubeREP now picks a free port itself and verifies that the kubeconfig points at its own
+apiserver), images that cannot be pulled (see the TLS section) or a Kubernetes version without
+published images (`--kubernetes-version` must exist on `registry.k8s.io`).
+
+## "a cluster named 'kuberep-X' already exists but is not recorded"
+
+The cluster belongs to another `KUBEREP_HOME` (e.g. a test run) or survived a crash before its
+state was written. KubeREP never adopts it. Choose another `--name`, or if you are sure it is
+stale, delete it yourself: `kind delete cluster --name kuberep-X` (kind/hybrid) or remove its
+containers (`docker ps -a --filter label=com.docker.compose.project=kwok-kuberep-X`).
+
+## "cluster ... belongs to another KubeREP environment"
+
+The env-uid ConfigMap `kube-system/kuberep-env` does not match `state.json`: the cluster was
+re-created from somewhere else under the same name. KubeREP refuses to stop/destroy it.
+
+## `kuberep start` prints connection warnings / waits
+
+Right after `docker start` the apiserver refuses TLS connections for a few seconds. KubeREP
+treats this as transient and waits (up to 5 minutes) for all nodes to be Ready.
+
+## Stopped kind clusters with several nodes
+
+Validated: a 3-node kind cluster and a hybrid cluster with 100 virtual nodes were all Ready
+again after `kuberep stop` / `kuberep start` (start 4-6 s). Node IPs are not guaranteed to be
+kept across a Docker daemon restart; if nodes stay NotReady after `kuberep start`, recreate the
+environment (`kuberep down` + `kuberep up`). kwok clusters are not affected.

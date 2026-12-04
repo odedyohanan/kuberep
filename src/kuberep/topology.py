@@ -90,11 +90,18 @@ def kind_config(spec: TopologySpec, node_image: str | None = None) -> dict[str, 
 
     With zero real workers the single control-plane node is schedulable (kind removes the
     control-plane taint), which keeps hybrid environments light.
+
+    Each node gets its ``kuberep.dev/pool`` label at registration time (kind ``labels``), so the
+    backend can later select a pool's nodes by label instead of relying on kind's node naming.
     """
-    nodes: list[dict[str, Any]] = [{"role": "control-plane"}]
+    if any(p.name == "system" for p in spec.pools):
+        from .errors import ConfigError
+
+        raise ConfigError("pool name 'system' is reserved for the kind control-plane node")
+    nodes: list[dict[str, Any]] = [{"role": "control-plane", "labels": {POOL_LABEL: "system"}}]
     for pool in spec.real_pools:
         for _ in range(pool.count):
-            nodes.append({"role": "worker"})
+            nodes.append({"role": "worker", "labels": {POOL_LABEL: pool.name}})
     if node_image:
         for n in nodes:
             n["image"] = node_image
@@ -120,7 +127,8 @@ def summarize(spec: TopologySpec) -> list[dict[str, Any]]:
             "kind": p.kind,
             "count": p.count,
             "capacity_per_node": capacity(p),
-            "capacity_semantics": "simulated (advertised only)" if p.kind == "virtual" else "not enforced: kind nodes report host capacity",
+            "capacity_semantics": "simulated (advertised only)" if p.kind == "virtual"
+            else "not enforced: kind nodes report host capacity",
             "labels": pool_labels(p),
             "taints": [t.model_dump() for t in p.taints],
         }
