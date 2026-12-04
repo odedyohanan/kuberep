@@ -170,3 +170,15 @@ pod observer does not record (K-ARCH-06). The repro run itself completed 20/20.
 * `SchedulingStack.pod_template` shares the `KWOK_TOLERATION` dict object, so rendered-objects.yaml shows
   YAML anchors (`&id001`); harmless, cosmetic.
 * Pre-existing `ruff check src` findings in core modules (not touched).
+
+## 8. Integration tests (`tests/integration/test_stacks.py`)
+
+```
+KUBEREP_IT_ENV=it-stacks-d .venv/bin/pytest -m integration tests/integration/test_stacks.py -q
+```
+
+* First run: failed in the Kueue functional check - `kubectl apply` was refused by the Kueue webhook
+  ("connection refused") although `kueue-webhook-service` already had endpoints; the `CommandError` was
+  not retried. Fixed in commit eb78bec (`checks._apply` raises `ComponentError`, so `verify()` retries).
+* Rerun: `2 passed in 367.38s` (in-place default→volcano→kueue→default with clean switch checks, and
+  `compare --stacks default,volcano,kueue` on homogeneous-batch smoke). The env was destroyed by the fixture.
