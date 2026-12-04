@@ -407,7 +407,8 @@ class Lab:
             spec = self.catalog.component(c).spec
             comps[c] = {"version": spec.version, "upstream": spec.upstream, "install": spec.install.model_dump(
                 exclude_defaults=True), "images": spec.images}
-        art.json("dependency-versions.json", {"components": comps, "kuberep": _version()})
+        art.json("dependency-versions.json", {"components": comps, "kuberep": _version(),
+                                              "deployed": self.state.deployed})
         art.yaml("topology.yaml", {"pools": summarize(self.topology)})
 
     def compare(self, stacks: list[str], scenario: str, *, seed: int | None = None,
@@ -450,6 +451,8 @@ class Lab:
             "status": self.state.status, "stack": self.state.stack, "components": self.state.components,
             "kubeconfig": self.state.kubeconfig, "capabilities": sorted(c.value for c in self.capabilities),
         }
+        if self.state.deployed:
+            info["deployed"] = [{k: d.get(k) for k in ("name", "namespace", "image")} for d in self.state.deployed]
         if self.state.status == "ready":
             try:
                 nodes = self.kube.nodes()
@@ -463,14 +466,51 @@ class Lab:
     def diagnostics(self, out: str | Path) -> list[str]:
         return self.kube.dump_diagnostics(Path(out), namespaces=[WORKLOAD_NAMESPACE])
 
-    def deploy(self, path: str | Path, **kw: Any) -> dict[str, Any]:
-        """Build/load/apply a component under development (see kuberep.deploy)."""
+    def deploy(self, path: str | Path, *, build: bool = True, wait: bool = True, timeout: float | None = None,
+               dry_run: bool = False) -> dict[str, Any]:
+        """Build, kind-load, apply and wait for a component directory with a ``kuberep-component.yaml``.
+
+        Returns the deployment record (image ID, rendered-manifest checksum, timings); it is kept in
+        the environment state and copied into the artifacts of every later run. See kuberep.deploy.
+        """
         from .deploy import deploy
 
-        rec = deploy(self, Path(path), **kw)
-        self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
-        self.state.save()
+        rec = deploy(self, Path(path), build=build, wait=wait, timeout=timeout, dry_run=dry_run)
+        if not dry_run:
+            self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
+            self.state.save()
         return rec
+
+    def undeploy(self, name: str, *, keep_crds: bool = False) -> dict[str, Any]:
+        """Delete a deployed component (objects from its rendered manifests, CRDs, its namespace)."""
+        from .deploy import undeploy
+
+        out = undeploy(self, name, keep_crds=keep_crds)
+        self.state.deployed = [d for d in self.state.deployed if d.get("name") != name]
+        self.state.save()
+        return out
+
+    def test(self, component: str | None = None, *, scenarios: list[str] | None = None,
+             parameters: dict[str, Any] | None = None) -> list[ExperimentResult]:
+        """Run the scenarios a deployed component declares (``spec.test.scenarios``).
+
+        Returns one result per (component, scenario); check them with ``all(r.ok for r in results)``
+        or ``r.assert_success()``.
+        """
+        targets = [d for d in self.state.deployed if component is None or d.get("name") == component]
+        if not targets:
+            raise ConfigError(f"no deployed component{' named ' + repr(component) if component else 's'} "
+                              f"in environment '{self.name}'", hint="`kuberep deploy PATH` / lab.deploy(path) first")
+        results = []
+        for d in targets:
+            names = scenarios or (d.get("test") or {}).get("scenarios") or []
+            if not names:
+                raise ConfigError(f"component '{d['name']}' declares no test scenarios",
+                                  hint="add spec.test.scenarios to its kuberep-component.yaml or pass scenarios=")
+            for s in names:
+                params = {"component": d["name"], **(parameters or {})}
+                results.append(self.run(s, parameters=params, name=f"{s}-{d['name']}"))
+        return results
 
 
 def _version() -> str:
