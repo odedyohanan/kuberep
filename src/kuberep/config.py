@@ -171,6 +171,7 @@ class InstallSpec(Strict):
     release: str | None = None
     values: dict[str, Any] = Field(default_factory=dict)
     urls: list[str] = Field(default_factory=list)
+    sha256: list[str] = Field(default_factory=list)  # per URL; verified before apply (J-SEC-08)
     server_side: bool = False
     timeout: int = 600
 
