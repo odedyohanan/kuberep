@@ -127,7 +127,8 @@ def summarize(spec: TopologySpec) -> list[dict[str, Any]]:
             "kind": p.kind,
             "count": p.count,
             "capacity_per_node": capacity(p),
-            "capacity_semantics": "simulated (advertised only)" if p.kind == "virtual" else "not enforced: kind nodes report host capacity",
+            "capacity_semantics": "simulated (advertised only)" if p.kind == "virtual"
+            else "not enforced: kind nodes report host capacity",
             "labels": pool_labels(p),
             "taints": [t.model_dump() for t in p.taints],
         }
