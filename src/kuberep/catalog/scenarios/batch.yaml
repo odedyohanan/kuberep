@@ -1,0 +1,242 @@
+# Batch-arrival scheduling scenarios. All share the 'batch' runner; parameters select the workload.
+# Common parameters (see docs/scenarios.md):
+#   target: virtual (KWOK nodes, simulated execution) | real (containers run `sleep`)
+#   time_scale: multiply arrival offsets (0.5 = twice as fast)
+#   complete_on: completed | placed;  stall_s: stop observing after this long without change
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: batch-burst
+  description: Jobs arrive in bursts; measures queue wait and placement under sudden load.
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane]
+  parameters:
+    jobs: {type: int, default: 20, minimum: 1, maximum: 2000}
+    arrival_pattern: {type: str, default: burst, choices: [fixed, poisson, burst, all-at-once]}
+    interval_s: {type: float, default: 1.0, minimum: 0}
+    bursts: {type: int, default: 2, minimum: 1}
+    burst_gap_s: {type: float, default: 10.0, minimum: 0}
+    classes: {type: list, default: null, description: "workload classes; null = small/large CPU defaults"}
+    gang: {type: bool, default: false}
+    target: {type: str, default: virtual, choices: [virtual, real]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  expected_observations: [every job placed or reported pending with an unschedulable reason]
+  completion: all jobs Succeeded (or placed), or no progress for stall_s
+  timeout: 600
+  metrics: [queue_wait_s, pod_scheduling_latency_s, placement_by_pool, jobs_pending_at_end]
+  smoke: {jobs: 6, burst_gap_s: 3}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: homogeneous-batch
+  description: Identical single-pod jobs with seeded Poisson arrivals (baseline).
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane]
+  parameters:
+    jobs: {type: int, default: 30, minimum: 1, maximum: 5000}
+    arrival_pattern: {type: str, default: poisson, choices: [fixed, poisson, burst, all-at-once]}
+    interval_s: {type: float, default: 0.5, minimum: 0}
+    bursts: {type: int, default: 1}
+    burst_gap_s: {type: float, default: 0}
+    classes:
+      type: list
+      default: [{name: uniform, weight: 1, cpu: "1", memory: 1Gi, duration_s: 15}]
+    gang: {type: bool, default: false}
+    target: {type: str, default: virtual, choices: [virtual, real]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  completion: all jobs Succeeded, or no progress for stall_s
+  timeout: 600
+  metrics: [queue_wait_s, pod_scheduling_latency_s]
+  smoke: {jobs: 5}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: scale-arrivals
+  description: Many jobs arriving at once against a large virtual fleet (scheduler/control-plane throughput).
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane, virtual-nodes]
+  parameters:
+    jobs: {type: int, default: 200, minimum: 1, maximum: 5000}
+    arrival_pattern: {type: str, default: all-at-once, choices: [fixed, poisson, burst, all-at-once]}
+    interval_s: {type: float, default: 0.0, minimum: 0}
+    bursts: {type: int, default: 1}
+    burst_gap_s: {type: float, default: 0}
+    classes:
+      type: list
+      default: [{name: small, weight: 1, replicas: [1, 4], cpu: 500m, memory: 1Gi, duration_s: [20, 40]}]
+    gang: {type: bool, default: false}
+    target: {type: str, default: virtual, choices: [virtual]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: placed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  completion: all pods bound to nodes
+  timeout: 900
+  metrics: [pod_scheduling_latency_s, placement_span_s, nodes_used]
+  smoke: {jobs: 20}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: mixed-job-sizes
+  description: Mix of 1-, 4- and 8-pod jobs with gang requirements; contention on a small fleet.
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane]
+  parameters:
+    jobs: {type: int, default: 16, minimum: 1, maximum: 1000}
+    arrival_pattern: {type: str, default: poisson, choices: [fixed, poisson, burst, all-at-once]}
+    interval_s: {type: float, default: 1.0, minimum: 0}
+    bursts: {type: int, default: 1}
+    burst_gap_s: {type: float, default: 0}
+    classes:
+      type: list
+      default:
+        - {name: single, weight: 3, replicas: 1, cpu: "2", memory: 4Gi, duration_s: [10, 20]}
+        - {name: medium, weight: 2, replicas: 4, cpu: "2", memory: 4Gi, duration_s: [15, 30]}
+        - {name: wide, weight: 1, replicas: 8, cpu: "2", memory: 4Gi, duration_s: [20, 40]}
+    gang: {type: bool, default: true}
+    target: {type: str, default: virtual, choices: [virtual, real]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  completion: all jobs Succeeded, or no progress for stall_s
+  timeout: 600
+  metrics: [queue_wait_s, partial_placements_at_end, makespan_s]
+  smoke: {jobs: 6}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: mixed-gpu-jobs
+  description: >-
+    GPU-requesting jobs (1, 2, 4 and 8 GPUs per pod) on a virtual GPU fleet. GPU capacity is
+    simulated; results report allocation and fragmentation, never utilization.
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane, virtual-nodes, virtual-gpus]
+  parameters:
+    jobs: {type: int, default: 20, minimum: 1, maximum: 1000}
+    arrival_pattern: {type: str, default: burst, choices: [fixed, poisson, burst, all-at-once]}
+    interval_s: {type: float, default: 1.0, minimum: 0}
+    bursts: {type: int, default: 2, minimum: 1}
+    burst_gap_s: {type: float, default: 10.0, minimum: 0}
+    classes:
+      type: list
+      default:
+        - {name: gpu-1, weight: 4, replicas: 1, cpu: "4", memory: 16Gi, gpus: 1, duration_s: [20, 40]}
+        - {name: gpu-2, weight: 3, replicas: 1, cpu: "8", memory: 32Gi, gpus: 2, duration_s: [20, 40]}
+        - {name: gpu-4, weight: 2, replicas: 2, cpu: "16", memory: 64Gi, gpus: 4, duration_s: [30, 60]}
+        - {name: gpu-8, weight: 1, replicas: 2, cpu: "32", memory: 128Gi, gpus: 8, duration_s: [30, 60]}
+    gang: {type: bool, default: true}
+    target: {type: str, default: virtual, choices: [virtual]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  expected_observations: [GPU placement by model, pending GPU jobs, fragmentation at peak allocation]
+  completion: all jobs Succeeded, or no progress for stall_s
+  timeout: 900
+  metrics: [gpu_allocation_ratio_peak, gpu_fragmentation_at_peak, gpu_stranded_at_peak, queue_wait_s]
+  smoke: {jobs: 8, burst_gap_s: 5}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: gpu-fragmentation
+  description: Many 1-GPU jobs followed by 8-GPU jobs; shows stranded GPUs when small jobs fragment nodes.
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane, virtual-nodes, virtual-gpus]
+  parameters:
+    jobs: {type: int, default: 24, minimum: 2, maximum: 1000}
+    arrival_pattern: {type: str, default: burst, choices: [burst, fixed, all-at-once]}
+    interval_s: {type: float, default: 0.2}
+    bursts: {type: int, default: 2}
+    burst_gap_s: {type: float, default: 5.0}
+    classes:
+      type: list
+      default:
+        - {name: gpu-1, weight: 3, cpu: "2", memory: 8Gi, gpus: 1, duration_s: 60}
+        - {name: gpu-8, weight: 1, cpu: "32", memory: 128Gi, gpus: 8, duration_s: 30}
+    gang: {type: bool, default: false}
+    target: {type: str, default: virtual, choices: [virtual]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 20, minimum: 1}
+  completion: all jobs Succeeded, or no progress for stall_s
+  timeout: 600
+  metrics: [gpu_fragmentation_at_peak, gpu_stranded_at_peak]
+  smoke: {jobs: 8}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: priority-competition
+  description: Low-priority jobs saturate the fleet, then high-priority jobs arrive (preemption where supported).
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane]
+  parameters:
+    jobs: {type: int, default: 16, minimum: 2, maximum: 1000}
+    arrival_pattern: {type: str, default: burst, choices: [burst]}
+    interval_s: {type: float, default: 0}
+    bursts: {type: int, default: 2}
+    burst_gap_s: {type: float, default: 5.0}
+    classes:
+      type: list
+      default:
+        - {name: low, weight: 1, cpu: "4", memory: 8Gi, duration_s: 60, priority: 100}
+        - {name: high, weight: 1, cpu: "4", memory: 8Gi, duration_s: 20, priority: 1000}
+    gang: {type: bool, default: false}
+    target: {type: str, default: virtual, choices: [virtual, real]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  completion: all jobs Succeeded, or no progress for stall_s
+  timeout: 600
+  metrics: [queue_wait_s, jobs_pending_at_end]
+  smoke: {jobs: 8}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: resource-exhaustion
+  description: Demand exceeds capacity; verifies pending workloads and unschedulable reasons are reported.
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane]
+  parameters:
+    jobs: {type: int, default: 12, minimum: 1, maximum: 500}
+    arrival_pattern: {type: str, default: all-at-once, choices: [all-at-once]}
+    interval_s: {type: float, default: 0}
+    bursts: {type: int, default: 1}
+    burst_gap_s: {type: float, default: 0}
+    classes:
+      type: list
+      default: [{name: hog, weight: 1, cpu: "6", memory: 8Gi, duration_s: 600}]
+    gang: {type: bool, default: false}
+    target: {type: str, default: virtual, choices: [virtual, real]}
+    time_scale: {type: float, default: 1.0}
+    complete_on: {type: str, default: placed, choices: [completed, placed]}
+    stall_s: {type: float, default: 10, minimum: 1}
+  expected_observations: [jobs_pending_at_end > 0 with Insufficient cpu reasons]
+  completion: no progress for stall_s
+  timeout: 300
+  metrics: [jobs_pending_at_end, unschedulable_reasons]
+  smoke: {jobs: 8}

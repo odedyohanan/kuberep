@@ -1,0 +1,22 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: gpu-fleet
+  description: Homogeneous virtual GPU fleet (8x simulated GPUs per node). GPUs are advertised resources only.
+spec:
+  pools:
+    - {name: gpu, kind: virtual, count: 4, cpu: "64", memory: 512Gi, gpus: 8, gpu_model: A100}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Topology
+metadata:
+  name: heterogeneous-gpu
+  description: >-
+    Heterogeneous virtual GPU fleet: small 2-GPU T4 nodes, 4-GPU A10 nodes and large 8-GPU H100 nodes.
+    Override counts with e.g. "gpu-small.count=6". Simulated capacity only; no GPU executes anything.
+spec:
+  pools:
+    - {name: gpu-small, kind: virtual, count: 4, cpu: "16", memory: 64Gi, gpus: 2, gpu_model: T4, zone: zone-a}
+    - {name: gpu-medium, kind: virtual, count: 2, cpu: "32", memory: 128Gi, gpus: 4, gpu_model: A10, zone: zone-a}
+    - {name: gpu-large, kind: virtual, count: 2, cpu: "96", memory: 1Ti, gpus: 8, gpu_model: H100, zone: zone-b}
+    - {name: cpu, kind: virtual, count: 2, cpu: "32", memory: 128Gi}
