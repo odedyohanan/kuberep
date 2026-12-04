@@ -73,7 +73,8 @@ class NodeInventoryCollector(Collector):
 
     def stop(self, ctx: RunContext, run_objects: set[str] | None = None) -> list[Metric]:
         nodes = node_inventory(ctx)
-        ctx.artifacts.json("nodes.json", nodes)
+        if not ctx.artifacts.path("nodes.json").exists():  # a runner may have written a richer inventory
+            ctx.artifacts.json("nodes.json", nodes)
         return [Metric(name="nodes_total", value=len(nodes), unit="nodes", provenance="measured",
                        source="core/v1 nodes")]
 

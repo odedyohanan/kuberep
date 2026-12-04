@@ -75,8 +75,8 @@ def kuberep_lab(request: pytest.FixtureRequest) -> Iterator[Any]:
             lab.backend.check_prerequisites()
         except PrerequisiteError as exc:
             pytest.skip(f"KubeREP environment unavailable: {exc}")
-        created = lab.state.status != "ready"
         lab.up()
+        created = lab.created  # K-CODE-16: true only if up() actually created the cluster
     try:
         for path in marks["deploy"]:
             lab.deploy(path)

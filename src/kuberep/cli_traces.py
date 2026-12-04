@@ -88,7 +88,7 @@ def traces_normalize(
 ) -> None:
     """Normalize a trace into the canonical BatchWorkload without a cluster.
 
-    The written file can be replayed with `workload.source: file` (parameter file=PATH)."""
+    The written file can be replayed with `workload.source: file` (set `workload.file: PATH` in an experiment YAML)."""
     from .traces import load_workload
 
     wl = load_workload(name, _params(param), seed)

@@ -399,6 +399,11 @@ class Lab:
             self.reset(recreate_namespace=False)
         except Exception as exc:  # noqa: BLE001 - never block forgetting a registration
             log.warning("could not clean KubeREP objects from the existing cluster: %s", exc)
+        for d in list(self.state.deployed):  # K-CODE-10: state.json is the only record of deployments
+            try:
+                self.undeploy(d["name"])
+            except Exception as exc:  # noqa: BLE001
+                log.warning("could not undeploy %s from the existing cluster: %s", d.get("name"), exc)
         for c in reversed(list(self.state.components)):
             if self.state.component_owners.get(c) == "kuberep":
                 try:
@@ -448,6 +453,8 @@ class Lab:
     def __exit__(self, *exc: Any) -> None:
         if not self.persistent and self._created:
             self.down()
+        elif self.persistent:
+            log.info("keeping persistent environment '%s' (destroy it with `kuberep down -e %s`)", self.name, self.name)
         else:
             log.warning("leaving environment '%s' in place: it existed before this Lab (destroy it with "
                         "`kuberep down -e %s`)", self.name, self.name)
@@ -544,6 +551,10 @@ class Lab:
         self.reset()
         if self.state.stack and self.state.stack != name:
             old = get_stack(self.state.stack)
+            # K-CODE-11: until the switch completes no stack is active, so a failed switch never leaves
+            # state naming a stack whose components are already gone (runs then re-select explicitly).
+            self.state.stack = None
+            self.state.save()
             removed = []
             for c in reversed(old.COMPONENTS):
                 if (c not in stack.COMPONENTS and c not in self.profile.spec.components
@@ -803,8 +814,16 @@ class Lab:
                 raise ConfigError(f"component '{d['name']}' declares no test scenarios",
                                   hint="add spec.test.scenarios to its kuberep-component.yaml or pass scenarios=")
             for s in names:
-                params = {"component": d["name"], **(parameters or {})}
-                results.append(self.run(s, parameters=params, name=f"{s}-{d['name']}"))
+                declared = self.catalog.scenario(s).spec.parameters if s in self.catalog.scenarios else {}
+                params = {**({"component": d["name"]} if "component" in declared else {}), **(parameters or {})}
+                try:
+                    results.append(self.run(s, parameters=params, name=f"{s}-{d['name']}"))
+                except KubeREPError as exc:  # K-CODE-15: one bad scenario must not discard the others
+                    now_ = time.time()
+                    results.append(ExperimentResult(id=f"{s}-{d['name']}-not-started", name=f"{s}-{d['name']}",
+                                                    scenario=s, profile=self.profile.metadata.name,
+                                                    stack=self.state.stack, status="failed", started=now_,
+                                                    ended=now_, error=str(exc)))
         return results
 
 

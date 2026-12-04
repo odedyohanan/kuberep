@@ -202,8 +202,16 @@ def execute(
             f"'{lab.backend_name}' does not provide",
             hint="e.g. real network measurements need real containers (kind/hybrid), not KWOK-only",
         )
+    prof = lab.profile.spec
+    # K-CODE-14: profile policy is enforced, not only declared.
+    if prof.scenarios and scenario not in prof.scenarios:
+        raise ConfigError(f"scenario '{scenario}' is not part of profile '{lab.profile.metadata.name}'",
+                          hint=f"profile scenarios: {', '.join(prof.scenarios)}")
     params = sc.resolve_parameters(parameters, smoke=smoke)
     workload_source, trace = lab._resolve_trace(sc, params, workload_source, trace)
+    if sc.spec.type == "batch" and prof.workload_sources and workload_source not in prof.workload_sources:
+        raise ConfigError(f"workload source '{workload_source}' is not supported by profile "
+                          f"'{lab.profile.metadata.name}'", hint=f"supported: {', '.join(prof.workload_sources)}")
     for c in sc.spec.requires_components:
         if c not in lab.state.components:
             raise ConfigError(f"scenario '{scenario}' requires component '{c}'", hint=f"kuberep component install {c}")
@@ -243,7 +251,7 @@ def execute(
         effective = {
             "kuberep": kuberep_revision(),
             "environment": {"name": lab.name, "backend": lab.backend_name,
-                            "kubernetes_version_requested": lab.kubernetes_version},
+                            "kubernetes_version_requested": lab.kubernetes_version},  # server: environment.json
             "profile": lab.profile.model_dump(mode="json"),
             "topology_resolved": lab.topology.model_dump(mode="json"),
             "scheduling": {"stack": lab.state.stack, "switch_strategy": getattr(lab, "_last_switch", None),
@@ -255,8 +263,19 @@ def execute(
             "reset_before_run": reset_before_run,
             "experiment_input": experiment,
         }
-        fingerprint_src = {k: v for k, v in effective.items() if k not in ("scheduling", "experiment_input", "kuberep")}
-        fingerprint_src["environment"] = {"backend": lab.backend_name}
+        # K-CODE-12: a canonical input record, identical for the Python API and the CLI (which attaches to
+        # the env with an inline profile): no descriptive metadata, the profile's topology reference or the
+        # requested version - the resolved topology and the actual server version instead.
+        try:
+            server_version = lab.kube.server_version()
+        except Exception:  # noqa: BLE001 - recorded as unknown
+            server_version = None
+        fingerprint_src = {
+            "backend": lab.backend_name, "kubernetes_server": server_version,
+            "profile_components": sorted(lab.profile.spec.components),
+            "topology_resolved": effective["topology_resolved"], "scenario": effective["scenario"],
+            "workload": effective["workload"], "collectors": sorted(collector_names),
+        }
         inputs_fingerprint = hashlib.sha256(json.dumps(fingerprint_src, sort_keys=True, default=str).encode()
                                             ).hexdigest()
         art.yaml("effective-config.yaml", effective)

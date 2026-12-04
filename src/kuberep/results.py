@@ -102,6 +102,8 @@ class ExperimentResult:
             "metrics": [m.model_dump(exclude_none=True) for m in self.metrics],
             "semantic_notes": self.semantic_notes,
             "limitations": self.limitations,
+            # K-CODE-13: cleanup timing, switch checks etc.; bulky per-job rows live in jobs.csv
+            "details": {k: v for k, v in (self.details or {}).items() if k not in ("jobs", "per_job", "run_objects")},
             "directory": str(self.directory) if self.directory else None,
         }
 

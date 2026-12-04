@@ -230,7 +230,7 @@ class ProfileSpec(Strict):
     collectors: list[str] = Field(default_factory=lambda: ["kubernetes-events"])
     resources: dict[str, str] = Field(default_factory=dict)  # measured footprint
     platforms_validated: list[str] = Field(default_factory=list)
-    reset_strategy: Literal["namespace", "recreate"] = "namespace"
+    reset_strategy: Literal["namespace"] = "namespace"  # per-run reset; whole-env recreation: stack switch strategy
     limitations: list[str] = Field(default_factory=list)
     validation_evidence: str | None = None
 

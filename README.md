@@ -70,7 +70,8 @@ KWOK fakes their lifecycle, so their runtime is **simulated** and reported that 
 kuberep up scheduler-large-scale -t fleet.count=200    # override a topology pool
 kuberep status
 kubectl --kubeconfig "$(kuberep kubeconfig)" get nodes
-kuberep stop && kuberep start
+kuberep stop
+kuberep start
 kuberep reset                                          # clear experiment state, keep the cluster
 kuberep down -y
 
