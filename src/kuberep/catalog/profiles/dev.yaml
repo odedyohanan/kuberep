@@ -19,6 +19,7 @@ spec:
   collectors: [kubernetes-events]  # controller logs are always collected by the reconciliation runner
   resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
   reset_strategy: namespace
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (integration + acceptance B)"]
   limitations:
     - "Single node - no multi-node scheduling or node-failure scenarios (use a three-node topology override)."
     - "Images are loaded with kind load; there is no registry, so pods must not use imagePullPolicy Always."
@@ -41,6 +42,7 @@ spec:
   collectors: [kubernetes-events]  # controller logs are always collected by the reconciliation runner
   resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
   reset_strategy: namespace
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (same infrastructure as operator-dev; recorded session)"]
   limitations:
     - Identical infrastructure to operator-dev (shared on purpose); only defaults and documentation differ.
     - "Single node - no multi-node scheduling or node-failure scenarios."

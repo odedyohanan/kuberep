@@ -70,26 +70,29 @@ KWOK fakes their lifecycle, so their runtime is **simulated** and reported that 
 kuberep up scheduler-large-scale -t fleet.count=200    # override a topology pool
 kuberep status
 kubectl --kubeconfig "$(kuberep kubeconfig)" get nodes
+kuberep run --scenario batch-burst --seed 7 -p jobs=200
+kuberep run --scenario trace-replay --trace google-2011-sample --seed 11
 kuberep stop
 kuberep start
 kuberep reset                                          # clear experiment state, keep the cluster
 kuberep down -y
 
-# Experiments
-kuberep run --scenario batch-burst --seed 7 -p jobs=200
-kuberep run examples/experiments/gpu-fragmentation.yaml   # full experiment file
+# Experiment files describe environment + workload; this one creates and removes its own env
 kuberep validate examples/experiments/gpu-fragmentation.yaml
-kuberep compare --stacks default,volcano,kueue --scenario mixed-job-sizes --seed 1
+kuberep run examples/experiments/gpu-fragmentation.yaml
+
+# Compare scheduling stacks on the same seeded workload (temporary batch-scheduling env)
+kuberep compare --profile batch-scheduling --stacks default,volcano,kueue --scenario mixed-job-sizes --seed 1
 
 # Operators
 kuberep up operator-dev
 kuberep deploy ./examples/operator
 kuberep run --scenario controller-reconciliation
 kuberep test
+kuberep down -y
 
-# Traces
+# Traces (bundled samples work offline; remote datasets need `kuberep traces fetch NAME`)
 kuberep traces list
-kuberep run --scenario trace-replay --trace google-2011-sample --seed 11
 ```
 
 Add `--json` for machine-readable output and `-v` to log every external command.

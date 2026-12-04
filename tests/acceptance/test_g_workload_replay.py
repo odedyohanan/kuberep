@@ -39,7 +39,11 @@ def _bundled_trace(k: Kuberep) -> str:
     assert r.returncode == 0, r
     traces = r.json()
     assert traces, "no traces listed"
-    # prefer a bundled (offline) fixture
+    # prefer a bundled (offline) CPU-only trace: the replay fleet has no GPUs, and GPU jobs that can
+    # never schedule correctly end the run as `incomplete`
+    for preferred in ("google-2011-sample", "synthetic-small"):
+        if any(t.get("name") == preferred for t in traces):
+            return preferred
     for t in traces:
         blob = json.dumps(t).lower()
         if "bundled" in blob or "fixture" in blob or "local" in blob or t.get("available"):

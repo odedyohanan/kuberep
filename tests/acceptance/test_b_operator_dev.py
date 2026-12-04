@@ -36,6 +36,8 @@ pytestmark = [pytest.mark.acceptance, needs_docker, requires_profile(PROFILE), r
 def _example_operator() -> tuple[Path, Path, dict]:
     """Find a shipped example operator: a dir under examples/ with a CRD and a sample CR."""
     for d in sorted((REPO_ROOT / "examples").glob("**/")) if (REPO_ROOT / "examples").is_dir() else []:
+        if not (d / "kuberep-component.yaml").exists():  # a deployable component directory
+            continue
         crds, samples = [], []
         for f in d.glob("**/*.yaml"):
             for doc in yaml.safe_load_all(f.read_text()):
