@@ -154,9 +154,16 @@ def compute(
                     provenance="measured", source="DisruptionTarget pod condition"))
     qw = [r["queue_wait_s"] for r in sub_rows]
     qlb = [end_ts - r["submitted"] for r in sub_rows if r["queue_wait_s"] is None]
+    relisted = sorted({p.job for p in pods if p.job and p.bound_via == "list"})
+    qreasons = []
+    if qlb:
+        qreasons.append("censored jobs never started; lower_bound uses end of observation for them")
+    if relisted:
+        qreasons.append(f"{len(relisted)} job(s) had a binding first seen via LIST after a watch gap; "
+                        "their queue wait is an upper bound")
     m.append(Metric(name="queue_wait_s", value=_censored_dist(qw, qlb), unit="s", provenance="measured",
                     source="client watch (submit -> all replicas bound)", samples=len([q for q in qw if q is not None]),
-                    reason="censored jobs never started; lower_bound uses end of observation for them" if qlb else None))
+                    reason="; ".join(qreasons) or None))
     # Only pods whose creation AND binding were seen as watch events: a binding first seen on a relist
     # (watch gap) carries the relist time, which is only an upper bound.
     precise = [p for p in pods if p.observed_via == "watch" and p.bound_via in ("watch", None)]
