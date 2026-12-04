@@ -114,4 +114,3 @@ def test_fixture_catalog_extends_builtin(isolated_home) -> None:
     assert "infra-kind-single" in cat.profiles and "scheduler-large-scale" in cat.profiles
 
 
-from infra_fixtures import isolated_home  # noqa: E402,F401  (pytest fixture)

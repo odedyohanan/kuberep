@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from infra_fixtures import local_kubeconfig
 
 from kuberep import Lab
 from kuberep.errors import ConfigError, EnvironmentNotFound, SafetyError
@@ -196,4 +197,3 @@ def test_component_install_on_existing_needs_consent(isolated_home: Path, monkey
         lab.remove_component("infra-never-ready")
 
 
-from infra_fixtures import isolated_home, local_kubeconfig  # noqa: E402,F401

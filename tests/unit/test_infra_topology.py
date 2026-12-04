@@ -115,4 +115,3 @@ def test_real_pool_taints_are_rendered_in_summary() -> None:
     assert KindBackend  # imported for side-effect-free construction checks below
 
 
-from infra_fixtures import isolated_home  # noqa: E402,F401
