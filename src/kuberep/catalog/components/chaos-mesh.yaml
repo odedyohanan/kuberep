@@ -41,7 +41,7 @@ spec:
       - validating:chaos-mesh-validation-auth
     crd_groups: [chaos-mesh.org]
     namespaces: [chaos-mesh]
-  platforms_validated: []
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 / containerd (single node): install + NetworkChaos delay"]
   limitations:
     - Real nodes only; KWOK pods have no network namespace.
     - NetworkChaos needs the sch_netem qdisc in the host (container VM) kernel.
