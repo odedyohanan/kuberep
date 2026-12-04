@@ -34,9 +34,11 @@ PROFILE = "scheduler-large-scale"
 SMALL = ("-t", "fleet.count=3")
 
 
-def _tree_digest(root: Path) -> dict[str, str]:
+def _tree_digest(root: Path, *, include_cache: bool = False) -> dict[str, str]:
     out: dict[str, str] = {}
     for p in sorted(root.rglob("*")):
+        if not include_cache and p.relative_to(root).parts[:1] == ("cache",):
+            continue
         if p.is_file() or p.is_symlink():
             try:
                 out[str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -164,7 +166,19 @@ def test_i_full_lifecycle_does_not_touch_default_kubeconfig(fake_home: tuple[Kub
         f"run-labelled objects left after run/reset: {[i['metadata']['name'] for i in left['items']]}"
     )
 
+    def assert_default_kubeconfig_untouched(stage: str) -> None:
+        assert kc.read_bytes() == kc_bytes, f"default kubeconfig content changed ({stage})"
+        assert _tree_digest(home / ".kube") == home_before, f"files under ~/.kube added or changed ({stage})"
+        cfg = yaml.safe_load(kc.read_text())
+        assert [c["name"] for c in cfg["contexts"]] == ["prod-remote"], f"context added ({stage})"
+        assert cfg["current-context"] == "prod-remote", f"current-context changed ({stage})"
+
+    assert_default_kubeconfig_untouched("after up/run/reset")
+
     r = k("down", "-y", "-e", name, timeout=600)
+    # Check the default kubeconfig BEFORE asserting on `down`, so a failing `down` cannot hide a
+    # kubeconfig modification.
+    assert_default_kubeconfig_untouched("after down")
     assert r.returncode == 0, r
     k.created_envs.remove(name)
     assert not docker_containers(f"kuberep-{name}"), "containers left after down"
@@ -173,13 +187,13 @@ def test_i_full_lifecycle_does_not_touch_default_kubeconfig(fake_home: tuple[Kub
     r2 = k("down", "-y", "-e", name)
     assert r2.returncode != 0 and "Traceback" not in r2.output, r2
 
-    assert kc.read_bytes() == kc_bytes, "default kubeconfig content changed"
-    assert _tree_digest(home / ".kube") == home_before, "files under ~/.kube added or changed"
-    cfg = yaml.safe_load(kc.read_text())
-    assert [c["name"] for c in cfg["contexts"]] == ["prod-remote"], "context added to default kubeconfig"
-    assert cfg["current-context"] == "prod-remote"
+    assert_default_kubeconfig_untouched("after second down")
     for m, before in foreign_before.items():
         assert set(before) <= set(docker_containers(m)), f"foreign cluster containers disappeared: {m}"
+    # Weaker hygiene check, asserted last: KubeREP's own kubectl calls should not write a
+    # discovery cache into the user's ~/.kube either (it should use a cache dir under KUBEREP_HOME).
+    cache = sorted(set(_tree_digest(home / ".kube", include_cache=True)) - set(home_before))
+    assert not cache, f"KubeREP wrote {len(cache)} files into ~/.kube (e.g. {cache[:2]})"
 
 
 @needs_docker
