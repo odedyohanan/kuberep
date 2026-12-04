@@ -271,17 +271,44 @@ class Lab:
             self.up()
         elif strategy != "in-place":
             raise ConfigError("switch strategy must be 'in-place' or 'recreate'")
+        from .scheduling.checks import pods_admissible, verify_removed
+
+        check: dict[str, Any] = {"from": self.state.stack, "to": name, "strategy": strategy, "removed": [],
+                                 "leftovers": [], "clean": True, "fallback": None}
         self.reset()
         if self.state.stack and self.state.stack != name:
             old = get_stack(self.state.stack)
+            removed = []
             for c in reversed(old.COMPONENTS):
                 if c not in stack.COMPONENTS and c not in self.profile.spec.components and c in self.state.components:
                     self.remove_component(c)
+                    removed.append(c)
+            check["removed"] = removed
+            # K-ARCH-13: prove the previous stack is really gone (webhooks, CRDs, namespaces, deployments,
+            # pods still using its scheduler). A leftover fail-closed webhook or scheduler would contaminate
+            # the next results, so fall back to a clean re-creation instead of continuing in place.
+            sched = old.SCHEDULER_NAME if old.SCHEDULER_NAME != stack.SCHEDULER_NAME else None
+            for c in removed:
+                check["leftovers"] += verify_removed(self.kube, self.catalog.component(c),
+                                                     sched if c == removed[-1] else None)
+            if check["leftovers"]:
+                log.warning("in-place switch left %s behind; recreating the environment", check["leftovers"])
+                check.update(clean=False, fallback="recreate")
+                self.state.stack = None
+                self.use_scheduling_stack(name, strategy="recreate")
+                self._switch_check = {**check, "recreate": getattr(self, "_switch_check", None)}
+                self._last_switch = "recreate (fallback from in-place)"
+                return
         for c in comp_mod.order_components(stack.COMPONENTS, self.catalog):
             if c not in self.state.components or not comp_mod.is_installed(self.kube, self.catalog.component(c)):
                 self.install_component(c)
             else:
                 comp_mod.verify(self.kube, self.catalog.component(c))
+        # A removed component must not leave a fail-closed webhook behind (e.g. Kueue's pod webhook):
+        # prove pods are still admissible before declaring the switch done.
+        pods_admissible(self.kube, WORKLOAD_NAMESPACE)
+        check["pods_admissible"] = True
+        self._switch_check = check
         self.state.stack = name
         self.state.save()
         self._last_switch = strategy
@@ -359,7 +386,8 @@ class Lab:
             out = runner.run(ctx)
             result.status, result.metrics, result.error = out.status, out.metrics, out.error
             result.semantic_notes, result.limitations = out.semantic_notes, out.limitations
-            result.inputs = {**out.inputs, "parameters": params, "switch_strategy": getattr(self, "_last_switch", None)}
+            result.inputs = {**out.inputs, "parameters": params, "switch_strategy": getattr(self, "_last_switch", None),
+                             "switch_check": getattr(self, "_switch_check", None)}
             result.details = out.details
         except KeyboardInterrupt:
             interrupted = True
