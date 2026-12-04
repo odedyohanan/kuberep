@@ -1,0 +1,25 @@
+# Describes this directory to `kuberep deploy` (schema: `kuberep schema DevComponent`).
+apiVersion: kuberep.dev/v1alpha1
+kind: DevComponent
+metadata:
+  name: greeting-operator
+  description: Minimal example operator reconciling Greeting -> owned ConfigMap.
+spec:
+  namespace: greeting-system
+  image:
+    repository: kuberep.local/greeting-operator   # matched in manifests, replaced by the built image
+    context: .
+    dockerfile: Dockerfile
+  manifests:
+    paths: [config/crd.yaml, config/rbac.yaml, config/deployment.yaml]
+  crds: [greetings.demo.kuberep.dev]
+  readiness:
+    deployments: [greeting-operator]
+    timeout: 180
+  controller:
+    deployment: greeting-operator
+    reconcile_log_pattern: 'reconcile \S+ generation=\d+ result=ok.*duration_ms=(?P<duration_ms>[\d.]+)'
+    error_log_pattern: 'reconcile \S+ .*result=(error|exception)'
+  test:
+    scenarios: [controller-reconciliation]
+    definition: test/reconciliation.yaml

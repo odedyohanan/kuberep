@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: greeting-operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: greeting-operator
+rules:
+  - apiGroups: [demo.kuberep.dev]
+    resources: [greetings]
+    verbs: [get, list, watch]
+  - apiGroups: [demo.kuberep.dev]
+    resources: [greetings/status]
+    verbs: [get, patch, update]
+  - apiGroups: [demo.kuberep.dev]
+    resources: [greetings/finalizers]   # needed to set blockOwnerDeletion on owned objects
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: greeting-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: greeting-operator
+subjects:
+  - kind: ServiceAccount
+    name: greeting-operator
+    namespace: greeting-system
