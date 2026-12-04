@@ -63,6 +63,8 @@ def test_render_substitutes_image_and_labels(tmp_path: Path) -> None:
     assert dep["metadata"]["labels"][OWNED_LABEL_KEY] == "kuberep"
     assert dep["metadata"]["labels"][COMPONENT_LABEL] == "ctrl"
     assert out["substituted_containers"] == 1
+    assert dep["spec"]["template"]["metadata"]["labels"] == {"app": "ctrl", COMPONENT_LABEL: "ctrl"}
+    assert dep["spec"]["selector"] == {"matchLabels": {"app": "ctrl"}}
 
 
 def test_render_checksum_is_deterministic_and_content_sensitive(tmp_path: Path) -> None:
