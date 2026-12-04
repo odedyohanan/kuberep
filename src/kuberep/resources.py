@@ -27,10 +27,13 @@ from .errors import PrerequisiteError
 SKIP_ENV = "KUBEREP_SKIP_RESOURCE_CHECK"
 
 # Measured on macOS arm64 / Colima (8 CPU, 16 GiB VM), kind v0.33.0, kwokctl v0.8.0, K8s 1.36.
+# Measured (docker stats, idle, 30 s after ready; docs/resource-requirements.md), then ~10-15 %
+# headroom: kind 1 node 497-502 MiB, 3 nodes 746 MiB; hybrid 10/100/300 virtual nodes
+# 595/651/703 MiB; kwok 50/200 virtual nodes 310/357 MiB (434 MiB with 233 running pods).
 MODEL_MIB: dict[str, dict[str, float]] = {
-    "kind": {"base": 700, "per_real_node": 250, "per_virtual_node": 0},
-    "hybrid": {"base": 800, "per_real_node": 250, "per_virtual_node": 3},
-    "kwok": {"base": 450, "per_real_node": 0, "per_virtual_node": 2},
+    "kind": {"base": 560, "per_real_node": 140, "per_virtual_node": 0},
+    "hybrid": {"base": 660, "per_real_node": 140, "per_virtual_node": 1},
+    "kwok": {"base": 350, "per_real_node": 0, "per_virtual_node": 1},
 }
 
 _Q = re.compile(r"^\s*([0-9.]+)\s*(Ki|Mi|Gi|Ti|K|M|G|T)?\s*$")
