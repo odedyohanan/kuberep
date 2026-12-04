@@ -1,0 +1,49 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Component
+metadata:
+  name: kueue
+  description: >-
+    Kueue job queueing and admission (ResourceFlavor / ClusterQueue / LocalQueue / Workload). Pods are
+    still placed by kube-scheduler. Installed from the pinned upstream release manifest (server-side apply).
+status: experimental
+spec:
+  upstream: https://github.com/kubernetes-sigs/kueue
+  version: v0.21.0
+  license: Apache-2.0
+  namespace: kueue-system
+  install:
+    type: manifest
+    urls:
+      - https://github.com/kubernetes-sigs/kueue/releases/download/v0.21.0/manifests.yaml
+    server_side: true
+    timeout: 600
+  images:
+    - registry.k8s.io/kueue/kueue:v0.21.0
+  requires_capabilities: [control-plane, real-containers]
+  readiness:
+    crds:
+      - resourceflavors.kueue.x-k8s.io
+      - clusterqueues.kueue.x-k8s.io
+      - localqueues.kueue.x-k8s.io
+      - workloads.kueue.x-k8s.io
+    deployments: [kueue-controller-manager]
+    webhooks: [kueue-webhook-service]
+    timeout: 420
+  # Creates a throw-away ResourceFlavor/ClusterQueue/LocalQueue, submits a suspended batch/v1 Job with
+  # the queue-name label and waits for its Workload to be Admitted and its pod to be bound.
+  functional_check: kueue-admit-job
+  uninstall:
+    # Kueue's pod webhook (mpod.kb.io) is failurePolicy=Fail for every namespace except kube-system and
+    # kueue-system: the webhook configurations are removed FIRST so pod creation never breaks.
+    webhook_configurations:
+      - mutating:kueue-mutating-webhook-configuration
+      - validating:kueue-validating-webhook-configuration
+    # an orphaned aggregated APIService breaks API discovery (and namespace deletion)
+    cluster_scoped: [apiservice/v1beta2.visibility.kueue.x-k8s.io]
+    crd_groups: [kueue.x-k8s.io]
+    namespaces: [kueue-system]
+  platforms_validated: []
+  limitations:
+    - Kueue only admits (quota); pod placement is done by kube-scheduler. Admission is not gang scheduling.
+    - Workload condition timestamps have 1 s resolution.
+    - "Only kueue.x-k8s.io/v1beta2 is served by v0.21.0 (v1beta1 removed)."
