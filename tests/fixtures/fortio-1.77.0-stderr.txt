@@ -1,0 +1,16 @@
+Fortio 1.77.0 running at 20 queries per second, 8 procs, for 2s: http://kuberep-f-fsrv:8080/echo
+Aggregated Function Time : count 40 avg 0.0002056076 +/- 6.604e-05 min 6.7376e-05 max 0.000432837 sum 0.008224304
+# target 50% 0.000245421
+# target 95% 0.000414095
+# target 99% 0.000429089
+Error cases : count 0 avg 0 +/- 0 min 0 max 0 sum 0
+# Socket and IP used for each connection:
+[0]   1 socket used, resolved to 172.21.0.2:8080, connection timing : count 1 avg 6.9292e-05 +/- 0 min 6.9292e-05 max 6.9292e-05 sum 6.9292e-05
+[1]   1 socket used, resolved to 172.21.0.2:8080, connection timing : count 1 avg 0.000105251 +/- 0 min 0.000105251 max 0.000105251 sum 0.000105251
+Sockets used: 2 (for perfect keepalive, would be 2)
+Uniform: false, Jitter: false, Catchup allowed: true
+IP addresses distribution:
+172.21.0.2:8080: 2
+Code 200 : 40 (100.0 %)
+All done 40 calls (plus 2 warmup) 0.206 ms avg, 20.0 qps
+Successfully wrote 3135 bytes of Json data to stdout
