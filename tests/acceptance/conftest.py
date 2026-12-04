@@ -215,6 +215,9 @@ class Kuberep:
         assert kc.resolve() != self.kubeconfig.resolve()
         env = self.environ()
         env["KUBECONFIG"] = str(kc)
+        # The test's own kubectl must not write a discovery cache into (fake) ~/.kube, otherwise
+        # HOME-untouched assertions would blame KubeREP for the test's side effects.
+        env["KUBECACHEDIR"] = str(self.home.parent / "test-kubectl-cache")
         return subprocess.run(
             ["kubectl", "--kubeconfig", str(kc), *args],
             env=env,
