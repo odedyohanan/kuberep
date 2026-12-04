@@ -8,6 +8,7 @@ exercises the component through the Kubernetes API.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from dataclasses import dataclass, field
 
 from kubernetes.client.rest import ApiException
 
+from .. import tools
 from ..config import Capability, Component
 from ..errors import CapabilityError, ComponentError, ConfigError
 from ..kube import Kube
@@ -75,6 +77,30 @@ def check_capabilities(comp: Component, caps: set[Capability]) -> None:
         )
 
 
+def fetch_verified(url: str, sha256: str | None) -> str:
+    """Download a manifest once into KUBEREP_HOME/cache/manifests and verify its sha256 before use.
+
+    Returns a local path. Without a pinned checksum the URL is applied directly (logged). curl is used
+    so the system trust store applies (TLS-intercepting proxies work as for kubectl/helm)."""
+    if not sha256:
+        log.warning("manifest %s has no pinned sha256; applying unverified", url)
+        return url
+    from ..state import home
+
+    dest = home() / "cache" / "manifests" / f"{sha256}.yaml"
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_suffix(".tmp")
+        tools.run(["curl", "-fsSL", "--max-filesize", str(50 * 2**20), "-o", str(tmp), url], timeout=300)
+        got = hashlib.sha256(tmp.read_bytes()).hexdigest()
+        if got != sha256:
+            tmp.unlink(missing_ok=True)
+            raise ComponentError(f"checksum mismatch for {url}: expected {sha256}, got {got}",
+                                 hint="the upstream asset changed; verify it and update the catalog entry")
+        tmp.replace(dest)
+    return str(dest)
+
+
 def install(kube: Kube, comp: Component) -> ComponentReport:
     spec = comp.spec
     rep = ComponentReport(comp.metadata.name, spec.version, effective_values=spec.install.values)
@@ -98,8 +124,9 @@ def install(kube: Kube, comp: Component) -> ComponentReport:
         args += ["-f", fh.name]
         kube.helm(*args, timeout=inst.timeout + 120)
     elif inst.type == "manifest":
-        for url in inst.urls:
-            kube.apply_file(url, server_side=inst.server_side)
+        for i, url in enumerate(inst.urls):
+            kube.apply_file(fetch_verified(url, inst.sha256[i] if i < len(inst.sha256) else None),
+                            server_side=inst.server_side)
     elif inst.type == "builtin":
         pass
     rep.install_seconds = round(time.monotonic() - t0, 2)
