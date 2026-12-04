@@ -80,7 +80,23 @@ def test_chain_cross_node(lab):
     assert _wait_clean(lab, r.id) == []
 
 
-def test_pod_kill_recovery(lab):
+@pytest.fixture
+def res_lab(tmp_path):
+    """pod-kill-recovery belongs to the resilience-testing profile (profiles enforce their scenario lists).
+    A control-plane-only variant is enough for a pod-level fault and keeps the second cluster small."""
+    from kuberep import Lab
+
+    lab = Lab("resilience-testing", name=f"{ENV}-res", results_dir=tmp_path,
+              topology={"parameters": {"worker-a.count": 0, "worker-b.count": 0}})
+    lab.up()
+    try:
+        yield lab
+    finally:
+        lab.down()
+
+
+def test_pod_kill_recovery(res_lab):
+    lab = res_lab
     r = lab.run("pod-kill-recovery", smoke=True)
     assert r.ok, r.error
     assert _v(r, "requests_failed_after_fault").value > 0
