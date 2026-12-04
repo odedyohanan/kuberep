@@ -27,6 +27,10 @@ EXPERIMENT_LABEL = "kuberep.dev/experiment"
 RUN_LABEL = "kuberep.dev/run"
 WORKLOAD_NAMESPACE = "kuberep-workloads"
 OWNED_SELECTOR = f"{OWNED_LABEL_KEY}={OWNED_LABEL_VALUE}"
+COMPONENT_LABEL = "kuberep.dev/component"  # set on objects of components deployed with `kuberep deploy`
+# Experiment state = owned objects that do not belong to a deployed component. reset/teardown use this
+# so they never delete a deployed operator's PriorityClasses, Jobs, etc.
+EXPERIMENT_SELECTOR = f"{OWNED_SELECTOR},!{COMPONENT_LABEL}"
 
 
 def default_kubeconfig_paths() -> list[Path]:

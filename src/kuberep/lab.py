@@ -33,7 +33,7 @@ from .config import Capability, Experiment, Metadata, Profile, ProfileSpec, Topo
 from .errors import CapabilityError, ComponentError, ConfigError, KubeREPError, SafetyError
 from .kube import Kube
 from .results import ExperimentResult
-from .safety import OWNED_SELECTOR, WORKLOAD_NAMESPACE, assert_local_cluster
+from .safety import EXPERIMENT_SELECTOR, WORKLOAD_NAMESPACE, assert_local_cluster
 from .scheduling import get_stack
 from .state import CLUSTER_PREFIX, EnvState, envs_dir, set_current, validate_env_name
 
@@ -366,6 +366,8 @@ class Lab:
                     raise
                 except Exception as exc:  # noqa: BLE001 - kubeconfig missing/unreadable: rely on state
                     log.info("uid check skipped: %s", exc)
+                if not getattr(self, "_uid_checked", False):
+                    self._verify_offline_ownership()
             self.backend.destroy()
         self._created = False
         self.state.status = "destroyed"
@@ -387,6 +389,27 @@ class Lab:
                     self.remove_component(c)
                 except Exception as exc:  # noqa: BLE001
                     log.warning("could not remove component %s: %s", c, exc)
+
+    def _verify_offline_ownership(self) -> None:
+        """Ownership check when the API (and its uid marker) is unreachable, e.g. a stopped cluster (J-SEC-04).
+
+        The cluster's containers must have been created after this environment's state and within an
+        hour of it; a same-named cluster from another KUBEREP_HOME was created at a different time.
+        """
+        from datetime import datetime
+
+        names = self.backend.containers() if hasattr(self.backend, "containers") else []
+        for n in names:
+            proc = tools.run(["docker", "inspect", "-f", "{{.Created}}", n], check=False, quiet=True, timeout=30)
+            if proc.returncode != 0:
+                continue
+            created = datetime.fromisoformat(proc.stdout.strip()[:26].rstrip("Z") + "+00:00").timestamp()
+            if not (self.state.created_at - 120 <= created <= self.state.created_at + 3600):
+                raise SafetyError(
+                    f"cannot verify that cluster {self.state.cluster_name} belongs to environment '{self.name}': its "
+                    "API is unreachable and its containers were not created by this environment",
+                    hint="start it (`kuberep start`) so the ownership marker can be checked, or remove it yourself",
+                )
 
     def stop(self) -> None:
         if self.backend_name != "existing":
@@ -585,7 +608,7 @@ class Lab:
             from .scheduling.base import RenderContext
 
             get_stack(self.state.stack).teardown(kube, RenderContext(namespace=WORKLOAD_NAMESPACE, run_id="*"))
-        kube.kubectl("delete", "priorityclass", "-l", OWNED_SELECTOR, "--ignore-not-found", check=False)
+        kube.kubectl("delete", "priorityclass", "-l", EXPERIMENT_SELECTOR, "--ignore-not-found", check=False)
         if recreate_namespace:
             kube.ensure_namespace(WORKLOAD_NAMESPACE)
 

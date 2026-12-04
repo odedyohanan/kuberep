@@ -30,7 +30,7 @@ from kubernetes.client.rest import ApiException
 from kubernetes.utils.quantity import parse_quantity
 
 from ..kube import Kube
-from ..safety import OWNED_LABELS, OWNED_SELECTOR, RUN_LABEL
+from ..safety import EXPERIMENT_SELECTOR, OWNED_LABELS, RUN_LABEL
 from ..topology import POOL_LABEL
 from ..workloads.model import Job
 from . import register
@@ -245,7 +245,7 @@ class KueueStack(SchedulingStack):
         self._stop_watcher()
         if not _api_present(kube):
             return
-        sel = OWNED_SELECTOR if ctx.run_id == "*" else f"{RUN_LABEL}={ctx.run_id}"
+        sel = EXPERIMENT_SELECTOR if ctx.run_id == "*" else f"{RUN_LABEL}={ctx.run_id}"
         ns_args = ["-A"] if ctx.run_id == "*" else ["-n", ctx.namespace]
         kube.kubectl("delete", "jobs.batch", *ns_args, "-l", sel, "--ignore-not-found", "--wait=true",
                      "--cascade=foreground", "--timeout=120s", check=False, timeout=180)

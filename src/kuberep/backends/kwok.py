@@ -168,6 +168,7 @@ class KwokBackend(Backend):
         if not src.exists():
             raise SafetyError("kwokctl did not produce a cluster kubeconfig in the KubeREP work directory")
         self.kubeconfig.write_text(src.read_text())
+        self.kubeconfig.chmod(0o600)
         assert_local_cluster(self.kubeconfig)
         self.wait_apiserver()
         self.assert_owns_api_port()

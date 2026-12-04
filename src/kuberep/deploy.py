@@ -41,7 +41,7 @@ from pydantic import Field, ValidationError, model_validator
 
 from . import tools
 from .config import KINDS, Capability, Metadata, Strict, format_validation_error
-from .errors import CapabilityError, ComponentError, ConfigError, KubeREPError
+from .errors import CapabilityError, ComponentError, ConfigError, KubeREPError, SafetyError
 from .safety import OWNED_LABEL_KEY, OWNED_LABEL_VALUE
 
 if TYPE_CHECKING:
@@ -50,7 +50,8 @@ if TYPE_CHECKING:
 log = logging.getLogger("kuberep.deploy")
 
 MANIFEST_FILE = "kuberep-component.yaml"
-COMPONENT_LABEL = "kuberep.dev/component"
+from .safety import COMPONENT_LABEL  # noqa: E402,F401
+
 POD_TEMPLATE_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job"}
 NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
 
@@ -341,6 +342,28 @@ def check_target(lab: Lab, comp: DevComponent) -> None:
                  "and drop spec.image")
 
 
+def foreign_objects(kube: Any, rendered: dict[str, Any], namespace: str, name: str) -> list[str]:
+    """Objects the deployment would overwrite that are not owned by this component (J-SEC-02).
+
+    ``kubectl apply`` would silently take over a same-named CRD, ClusterRole or webhook of another
+    component or of the cluster's owner, and ``undeploy`` would later delete it.
+    """
+    foreign = []
+    for d in rendered["crds"] + rendered["resources"]:
+        kind, obj = d["kind"], d["metadata"]["name"]
+        proc = kube.kubectl("get", kind, obj, "-n", namespace, "--ignore-not-found",
+                            "-o", "jsonpath={.metadata.labels}", check=False, timeout=60)
+        if proc.returncode != 0:
+            continue  # kind unknown to the server yet (CR of a CRD being installed): cannot exist
+        out = proc.stdout.strip()
+        if not out:
+            continue
+        labels = json.loads(out) if out.startswith("{") else {}
+        if labels.get(COMPONENT_LABEL) != name:
+            foreign.append(f"{kind}/{obj}")
+    return foreign
+
+
 def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
            timeout: float | None = None, dry_run: bool = False) -> dict[str, Any]:
     """Build, load, render, apply and wait for a component. Returns the deployment record.
@@ -361,6 +384,9 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
     if lab.state.status != "ready":
         raise ConfigError(f"environment '{lab.name}' is not ready (status: {lab.state.status})",
                           hint=f"`kuberep up {lab.profile.metadata.name} --name {lab.name}` first")
+    if lab.backend_name == "existing" and not lab.state.allow_component_install:
+        raise SafetyError(f"deploying into the non-KubeREP cluster of environment '{lab.name}' is not allowed",
+                          hint="register it with `kuberep up ... --allow-component-install`")
     t_all = time.monotonic()
     rec: dict[str, Any] = {"name": name, "namespace": comp.spec.namespace, "source_dir": str(root),
                            "component_sha256": hashlib.sha256(resolve_manifest_path(root).read_bytes()).hexdigest(),
@@ -395,6 +421,11 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
     tmo = timeout or comp.spec.readiness.timeout
     if wait:
         rec["cluster_network_wait_seconds"] = round(wait_cluster_networking(lab, tmo), 2)
+    clash = foreign_objects(kube, rendered, comp.spec.namespace, name)
+    if clash:
+        raise SafetyError(f"refusing to deploy '{name}': {len(clash)} object(s) already exist and are not owned by it: "
+                          f"{', '.join(clash[:10])}",
+                          hint="rename the objects, or remove the other owner's objects yourself")
     kube.ensure_namespace(comp.spec.namespace, labels={COMPONENT_LABEL: name})
     t0 = time.monotonic()
     if rendered["crds"]:

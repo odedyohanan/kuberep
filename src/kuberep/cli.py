@@ -405,11 +405,15 @@ def run(
     timeout: Annotated[float | None, typer.Option("--timeout")] = None,
     trace: Annotated[str | None, typer.Option("--trace", help="replay a catalog trace as the workload")] = None,
     reset_first: Annotated[bool, typer.Option("--reset", help="reset experiment state before running")] = False,
-    results: Annotated[Path, typer.Option("--results", help="artifact base directory")] = Path("./results"),
+    results: Annotated[Path | None, typer.Option("--results", help="artifact base directory [default: ./results]")] = None,
     env: EnvOpt = None,
     as_json: JsonOpt = False,
 ) -> None:
-    """Run a scenario in an environment, or a complete experiment YAML (creates the env if needed)."""
+    """Run a scenario in an environment, or a complete experiment YAML (creates the env if needed).
+
+    With an experiment file, --seed/--timeout/--trace/--reset/--results/--env override the file's
+    values; the overrides are recorded in the run's effective-config.yaml.
+    """
     from .lab import Lab
 
     if timeout is not None and timeout <= 0:
@@ -421,6 +425,18 @@ def run(
         from .catalog import load_experiment
 
         exp = load_experiment(experiment)
+        if seed is not None:
+            exp.workload.seed = seed
+        if timeout is not None:
+            exp.execution.timeout = int(timeout)
+        if trace:
+            exp.workload.source, exp.workload.trace = "trace", trace
+        if reset_first:
+            exp.execution.reset_before_run = True
+        if results is not None:
+            exp.artifacts.directory = str(results)
+        if env:
+            exp.environment.name = env
         lab = Lab.from_experiment(exp)
         lab.up()
         try:
@@ -432,7 +448,7 @@ def run(
         if not scenario:
             raise typer.BadParameter("give an experiment file or --scenario")
         lab = _lab(env)
-        lab.results_dir = results
+        lab.results_dir = results or Path("./results")
         result = lab.run(scenario, seed=seed, parameters=_params(param), smoke=smoke, timeout=timeout,
                          workload_source="trace" if trace else "synthetic", trace=trace,
                          reset_before_run=reset_first)
