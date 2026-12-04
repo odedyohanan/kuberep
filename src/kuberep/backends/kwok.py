@@ -215,9 +215,10 @@ class KwokBackend(Backend):
         lines = [line.strip() for line in proc.stdout.splitlines() if ":" in line]
         published = {line.rsplit(":", 1)[-1] for line in lines}
         exposed = [line for line in lines if line.rsplit(":", 1)[0] not in ("127.0.0.1", "[::1]")]
-        if exposed:
-            log.warning("apiserver of %s is published on non-loopback addresses %s (created by an older "
-                        "KubeREP?); recreate the environment to bind it to 127.0.0.1 only", self._short, exposed)
+        if exposed:  # J-SEC-03: never use a cluster-admin API reachable from the network
+            raise SafetyError(f"apiserver of {self._short} is published on non-loopback addresses {exposed}",
+                              hint="recreate the environment (`kuberep down -y` then `kuberep up`) so it binds to "
+                                   "127.0.0.1 only; if kwokctl's arguments changed, the loopback wrapper needs updating")
         for server in api_servers(self.kubeconfig):
             port = str(urlparse(server).port or "")
             if port not in published:
