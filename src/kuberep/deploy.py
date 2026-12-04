@@ -240,6 +240,9 @@ def render(comp: DevComponent, root: Path, image_ref: str | None = None,
             raise ConfigError(f"Namespace/{meta['name']}: do not ship Namespace objects",
                               hint="KubeREP creates and labels spec.namespace itself (and deletes it on undeploy)")
         tmpl = d.get("spec", {}).get("template", {}).get("spec") if d["kind"] in POD_TEMPLATE_KINDS else None
+        if tmpl is not None:  # pods carry the component label too (selectors are untouched)
+            tmeta = d["spec"]["template"].setdefault("metadata", {})
+            tmeta["labels"] = {**(tmeta.get("labels") or {}), COMPONENT_LABEL: comp.metadata.name}
         if d["kind"] == "CronJob":
             tmpl = d.get("spec", {}).get("jobTemplate", {}).get("spec", {}).get("template", {}).get("spec")
         if d["kind"] == "Pod":
@@ -389,9 +392,11 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
                test={"scenarios": comp.spec.test.scenarios,
                      "definition": str(root / comp.spec.test.definition) if comp.spec.test.definition else None})
     kube = lab.kube
+    tmo = timeout or comp.spec.readiness.timeout
+    if wait:
+        rec["cluster_network_wait_seconds"] = round(wait_cluster_networking(lab, tmo), 2)
     kube.ensure_namespace(comp.spec.namespace, labels={COMPONENT_LABEL: name})
     t0 = time.monotonic()
-    tmo = timeout or comp.spec.readiness.timeout
     if rendered["crds"]:
         kube.kubectl("apply", "-f", str(out / "crds.yaml"))
     if wait:
@@ -406,8 +411,9 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
                 kube.wait_for(f"deployment {comp.spec.namespace}/{dep} available",
                               lambda d=dep: kube.deployment_ready(comp.spec.namespace, d), tmo, interval=1.0)
             except ComponentError as exc:
-                diag = deployments_dir(lab, name) / "failed-diagnostics"
-                kube.dump_diagnostics(diag, namespaces=[comp.spec.namespace])
+                # outside the env dir, so the evidence survives `kuberep down` / a with-Lab exit
+                diag = Path(lab.results_dir) / f"deploy-failed-{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+                kube.dump_diagnostics(diag, namespaces=[comp.spec.namespace, "kube-system"])
                 raise ComponentError(f"{exc}", hint=f"pod logs and events were written to {tools.redact(str(diag))}; "
                                                     f"also try `kuberep logs -n {comp.spec.namespace} -l "
                                                     f"{COMPONENT_LABEL}={name}`") from exc
@@ -416,6 +422,28 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
     (out / "deployment.json").write_text(json.dumps(rec, indent=2, sort_keys=True, default=str))
     log.info("deployed %s (%s) in %.1fs", name, image_ref or "no image", rec["total_seconds"])
     return rec
+
+
+def wait_cluster_networking(lab: Lab, timeout: float) -> float:
+    """Wait until in-cluster service networking works (CoreDNS available needs kube-proxy + CNI).
+
+    A controller reaches the API through the ``kubernetes`` Service IP, which only works once
+    kube-proxy runs. On hosts out of inotify instances kube-proxy crash-loops with "too many open
+    files" - report that explicitly instead of a generic controller readiness timeout.
+    """
+    kube = lab.kube
+    try:
+        return kube.wait_for("kube-system/coredns available (cluster service networking)",
+                             lambda: kube.deployment_ready("kube-system", "coredns"), timeout, interval=1.0)
+    except ComponentError as exc:
+        hint = "check `kuberep logs -n kube-system -l k8s-app=kube-proxy` and `kuberep diagnostics`"
+        proc = kube.kubectl("logs", "-n", "kube-system", "-l", "k8s-app=kube-proxy", "--previous", "--tail=20",
+                            check=False, timeout=60)
+        if "too many open files" in (proc.stdout + proc.stderr):
+            hint = ("kube-proxy crash-loops with 'too many open files': the container host is out of inotify "
+                    "instances (many kind clusters?). Delete unused clusters or raise fs.inotify.max_user_instances "
+                    "/ max_user_watches in the Docker VM, then retry")
+        raise ComponentError(f"cluster networking not ready: {exc}", hint=hint) from exc
 
 
 def _crd_established(kube: Any, name: str) -> bool:

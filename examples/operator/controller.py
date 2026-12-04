@@ -70,7 +70,7 @@ class Api:
 
     def call(self, method: str, path: str, body: object = None,
              content_type: str = "application/json") -> tuple[int, dict]:
-        conn = self._conn(30)
+        conn = self._conn(10)
         try:
             data = json.dumps(body).encode() if body is not None else None
             conn.request(method, path, body=data, headers=self._headers(content_type if data else None))
