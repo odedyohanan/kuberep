@@ -111,9 +111,14 @@ def test_b_operator_lifecycle(env: tuple[Kuberep, str]) -> None:
     gen_before = obj["metadata"]["generation"]
     spec = obj.get("spec", {})
     int_field = next((key for key, v in spec.items() if isinstance(v, int) and not isinstance(v, bool)), None)
-    if int_field is None:
-        pytest.skip("sample CR has no integer spec field to modify")
-    patch = json.dumps({"spec": {int_field: spec[int_field] + 1}})
+    str_field = next((key for key, v in spec.items() if isinstance(v, str)), None)
+    if int_field is not None:
+        field, new_value = int_field, spec[int_field] + 1
+    elif str_field is not None:
+        field, new_value = str_field, spec[str_field] + "x"
+    else:
+        pytest.skip("sample CR has no integer or string spec field to modify")
+    patch = json.dumps({"spec": {field: new_value}})
     p = k.kubectl(name, "-n", ns, "patch", kind, cr, "--type", "merge", "-p", patch)
     assert p.returncode == 0, p.stderr
 
@@ -124,7 +129,7 @@ def test_b_operator_lifecycle(env: tuple[Kuberep, str]) -> None:
         st = o.get("status", {})
         if "observedGeneration" in st:
             return o if st["observedGeneration"] >= o["metadata"]["generation"] else None
-        return o if json.dumps(st).count(str(spec[int_field] + 1)) else None
+        return o if json.dumps(st).count(str(new_value)) else None
 
     assert _wait(converged), "resource did not converge after modification"
 
