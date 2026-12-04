@@ -96,6 +96,7 @@ class Lab:
             self.state.cluster_name = f"existing-{self.name}"
         self.backend: Backend = BACKENDS[backend_name](self.state, self.topology, self.kubernetes_version)
         self._kube: Kube | None = None
+        self._created_here = False  # set by up(); an ephemeral Lab only destroys what it created
 
     # ------------------------------------------------------------------ construction
 
@@ -147,6 +148,7 @@ class Lab:
         tools.set_journal(self.state.dir / "commands.jsonl")
         self.backend.check_prerequisites()
         fresh = not self.backend.exists()
+        self._created_here = self._created_here or fresh
         self.state.effective_profile = {
             **self.profile.spec.model_dump(mode="json", exclude={"topology"}),
             "topology": self.topology.model_dump(mode="json"),
@@ -216,8 +218,13 @@ class Lab:
         return self.up()
 
     def __exit__(self, *exc: Any) -> None:
-        if not self.persistent:
+        if self.persistent:
+            return
+        if self._created_here:
             self.down()
+        else:
+            log.warning("leaving environment '%s' in place: it existed before this Lab (destroy it with "
+                        "`kuberep down -e %s`)", self.name, self.name)
 
     # ------------------------------------------------------------------ components
 
@@ -397,6 +404,8 @@ class Lab:
             "status": self.state.status, "stack": self.state.stack, "components": self.state.components,
             "kubeconfig": self.state.kubeconfig, "capabilities": sorted(c.value for c in self.capabilities),
         }
+        if self.state.deployed:
+            info["deployed"] = [{k: d.get(k) for k in ("name", "namespace", "image")} for d in self.state.deployed]
         if self.state.status == "ready":
             try:
                 nodes = self.kube.nodes()
@@ -410,14 +419,51 @@ class Lab:
     def diagnostics(self, out: str | Path) -> list[str]:
         return self.kube.dump_diagnostics(Path(out), namespaces=[WORKLOAD_NAMESPACE])
 
-    def deploy(self, path: str | Path, **kw: Any) -> dict[str, Any]:
-        """Build/load/apply a component under development (see kuberep.deploy)."""
+    def deploy(self, path: str | Path, *, build: bool = True, wait: bool = True, timeout: float | None = None,
+               dry_run: bool = False) -> dict[str, Any]:
+        """Build, kind-load, apply and wait for a component directory with a ``kuberep-component.yaml``.
+
+        Returns the deployment record (image ID, rendered-manifest checksum, timings); it is kept in
+        the environment state and copied into the artifacts of every later run. See kuberep.deploy.
+        """
         from .deploy import deploy
 
-        rec = deploy(self, Path(path), **kw)
-        self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
-        self.state.save()
+        rec = deploy(self, Path(path), build=build, wait=wait, timeout=timeout, dry_run=dry_run)
+        if not dry_run:
+            self.state.deployed = [d for d in self.state.deployed if d.get("name") != rec["name"]] + [rec]
+            self.state.save()
         return rec
+
+    def undeploy(self, name: str, *, keep_crds: bool = False) -> dict[str, Any]:
+        """Delete a deployed component (objects from its rendered manifests, CRDs, its namespace)."""
+        from .deploy import undeploy
+
+        out = undeploy(self, name, keep_crds=keep_crds)
+        self.state.deployed = [d for d in self.state.deployed if d.get("name") != name]
+        self.state.save()
+        return out
+
+    def test(self, component: str | None = None, *, scenarios: list[str] | None = None,
+             parameters: dict[str, Any] | None = None) -> list[ExperimentResult]:
+        """Run the scenarios a deployed component declares (``spec.test.scenarios``).
+
+        Returns one result per (component, scenario); check them with ``all(r.ok for r in results)``
+        or ``r.assert_success()``.
+        """
+        targets = [d for d in self.state.deployed if component is None or d.get("name") == component]
+        if not targets:
+            raise ConfigError(f"no deployed component{' named ' + repr(component) if component else 's'} "
+                              f"in environment '{self.name}'", hint="`kuberep deploy PATH` / lab.deploy(path) first")
+        results = []
+        for d in targets:
+            names = scenarios or (d.get("test") or {}).get("scenarios") or []
+            if not names:
+                raise ConfigError(f"component '{d['name']}' declares no test scenarios",
+                                  hint="add spec.test.scenarios to its kuberep-component.yaml or pass scenarios=")
+            for s in names:
+                params = {"component": d["name"], **(parameters or {})}
+                results.append(self.run(s, parameters=params, name=f"{s}-{d['name']}"))
+        return results
 
 
 def _version() -> str:
