@@ -171,6 +171,10 @@ class Catalog:
             for st in p.spec.supported_stacks + ([p.spec.scheduling_stack] if p.spec.scheduling_stack else []):
                 if st not in STACKS:
                     problems.append(f"profile {n}: unknown scheduling stack '{st}'")
+            from ..observe.collectors import validate_collectors
+
+            for col in validate_collectors(p.spec.collectors or []):
+                problems.append(f"profile {n}: unknown collector '{col}'")
             if p.spec.backend == "kind" and topo.virtual_pools:
                 problems.append(f"profile {n}: backend 'kind' cannot host virtual pools (use 'hybrid')")
             if p.spec.backend == "kwok" and topo.real_pools:
