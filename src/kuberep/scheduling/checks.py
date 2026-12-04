@@ -17,7 +17,7 @@ from kubernetes.client.rest import ApiException
 
 from ..components import functional_check
 from ..config import Component
-from ..errors import ComponentError
+from ..errors import CommandError, ComponentError
 from ..kube import Kube
 from ..safety import OWNED_LABELS
 from ..topology import KWOK_TOLERATION, NODE_KIND_LABEL
@@ -62,6 +62,15 @@ def _wait(what: str, pred, timeout: float = CHECK_TIMEOUT) -> float:  # noqa: AN
                          + (f" (last error {last.status})" if last else ""))
 
 
+def _apply(kube: Kube, objs: list[dict[str, Any]], server_side: bool = False) -> None:
+    """Apply through the component's webhooks. A webhook whose Service already has endpoints may still
+    refuse connections for a few seconds; surface that as ComponentError so ``verify()`` retries."""
+    try:
+        kube.apply_objects(objs, server_side=server_side)
+    except CommandError as exc:
+        raise ComponentError(f"submitting functional-check objects failed: {str(exc)[-300:]}") from exc
+
+
 def _cleanup_namespace(kube: Kube) -> None:
     kube.kubectl("delete", "namespace", CHECK_NAMESPACE, "--ignore-not-found", "--wait=true", "--timeout=120s",
                  check=False, timeout=180)
@@ -100,7 +109,7 @@ def volcano_gang_job(kube: Kube, comp: Component) -> str:
     try:
         # the scheduler creates/opens the 'default' queue in its first cycles (upstream issue #6306)
         _wait("Volcano 'default' queue Open", lambda: queue_open(kube, "default"))
-        kube.apply_objects([job])  # goes through Volcano's mutating + validating webhooks
+        _apply(kube, [job])  # goes through Volcano's mutating + validating webhooks
         sel = f"{CHECK_LABEL}=volcano"
         _wait("2 Volcano pods bound", lambda: len(_bound_pods(kube, sel)) >= 2)
         pods = _bound_pods(kube, sel)
@@ -145,7 +154,7 @@ def kueue_admit_job(kube: Kube, comp: Component) -> str:
     t0 = time.monotonic()
     try:
         # server-side apply goes through Kueue's validating/mutating webhooks
-        kube.apply_objects(_kueue_objects(), server_side=True)
+        _apply(kube, _kueue_objects(), server_side=True)
         job = {
             "apiVersion": "batch/v1", "kind": "Job",
             "metadata": {"name": "kuberep-kueue-check", "namespace": CHECK_NAMESPACE,
@@ -153,7 +162,7 @@ def kueue_admit_job(kube: Kube, comp: Component) -> str:
             "spec": {"suspend": True, "backoffLimit": 0,
                      "template": {"metadata": {"labels": labels}, "spec": _pod_spec(kube, "default-scheduler")}},
         }
-        kube.apply_objects([job])
+        _apply(kube, [job])
 
         def admitted() -> bool:
             items = kube.custom.list_namespaced_custom_object(*KQ, CHECK_NAMESPACE, "workloads")["items"]
@@ -267,7 +276,7 @@ def kai_gpu_job(kube: Kube, comp: Component) -> str:
         # the queue controller creates default-queue shortly after the operator starts
         _wait("KAI default-queue", lambda: bool(kube.custom.get_cluster_custom_object(
             "scheduling.run.ai", "v2", "queues", "default-queue")))
-        kube.apply_objects([job])
+        _apply(kube, [job])
         sel = f"{CHECK_LABEL}=kai"
         _wait("2 KAI pods bound", lambda: len(_bound_pods(kube, sel)) >= 2)
         pods = _bound_pods(kube, sel)
