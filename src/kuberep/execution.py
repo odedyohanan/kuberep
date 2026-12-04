@@ -189,6 +189,7 @@ def execute(
             hint="e.g. real network measurements need real containers (kind/hybrid), not KWOK-only",
         )
     params = sc.resolve_parameters(parameters, smoke=smoke)
+    workload_source, trace = lab._resolve_trace(sc, params, workload_source, trace)
     for c in sc.spec.requires_components:
         if c not in lab.state.components:
             raise ConfigError(f"scenario '{scenario}' requires component '{c}'", hint=f"kuberep component install {c}")

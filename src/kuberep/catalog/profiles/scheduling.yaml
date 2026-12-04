@@ -12,7 +12,7 @@ spec:
     parameters: {fleet.count: 50}
   scheduling_stack: default
   supported_stacks: [default]
-  scenarios: [scale-arrivals, homogeneous-batch, batch-burst, resource-exhaustion, priority-competition]
+  scenarios: [scale-arrivals, homogeneous-batch, batch-burst, resource-exhaustion, priority-competition, trace-replay]
   workload_sources: [synthetic, trace]
   collectors: [kubernetes-events, scheduling-metrics]
   reset_strategy: namespace
@@ -32,7 +32,7 @@ spec:
   topology: {profile: batch-cluster}
   scheduling_stack: default
   supported_stacks: [default, volcano, kueue]
-  scenarios: [batch-burst, homogeneous-batch, mixed-job-sizes, priority-competition, resource-exhaustion]
+  scenarios: [batch-burst, homogeneous-batch, mixed-job-sizes, priority-competition, resource-exhaustion, trace-replay]
   workload_sources: [synthetic, trace]
   collectors: [kubernetes-events, scheduling-metrics]
   reset_strategy: namespace
@@ -51,7 +51,7 @@ spec:
   topology: {profile: heterogeneous-gpu}
   scheduling_stack: default
   supported_stacks: [default, volcano, kueue]
-  scenarios: [mixed-gpu-jobs, gpu-fragmentation, batch-burst]
+  scenarios: [mixed-gpu-jobs, gpu-fragmentation, batch-burst, trace-replay]
   workload_sources: [synthetic, trace]
   collectors: [kubernetes-events, scheduling-metrics]
   reset_strategy: namespace
