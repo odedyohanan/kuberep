@@ -36,6 +36,18 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_SUFFIX = "-i"
 
+# KUBEREP_HOME directories are created under a docker-visible base directory: the KWOK backend
+# bind-mounts files from KUBEREP_HOME into containers, and on macOS VMs (Docker Desktop / colima)
+# the default pytest tmp dir (/var/folders/...) is not shared with the VM - the mounts silently
+# become empty directories (see defect list, round 1). Override with KUBEREP_ACCEPT_HOME_BASE.
+HOME_BASE = Path(os.environ.get("KUBEREP_ACCEPT_HOME_BASE", str(REPO_ROOT / ".kuberep" / "acceptance")))
+
+
+def shared_home(tag: str) -> Path:
+    HOME_BASE.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f"{tag[:20]}-", dir=HOME_BASE))
+
+
 # Name substrings of docker containers that belong to other, unrelated clusters on the host and
 # must survive every KubeREP operation (comma-separated, e.g. "kwok-other,kind-other").
 FOREIGN_CLUSTER_MARKERS = tuple(m for m in os.environ.get("KUBEREP_ACCEPT_FOREIGN_CLUSTERS", "").split(",") if m)
@@ -123,6 +135,11 @@ class Kuberep:
     user_home: Path | None = None  # when set, HOME is overridden too
     extra_env: dict[str, str] = field(default_factory=dict)
     created_envs: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        # Relocate KUBEREP_HOME to a docker-visible directory (see HOME_BASE); keep the given name.
+        self._own_home = shared_home(self.home.name) / "kuberep-home"
+        self.home = self._own_home
 
     def environ(self) -> dict[str, str]:
         env = dict(os.environ)
@@ -226,6 +243,8 @@ class Kuberep:
                 if still:
                     problems.append(f"last-resort cleanup could not remove: {still}")
         self.created_envs.clear()
+        if not problems:
+            shutil.rmtree(self._own_home.parent, ignore_errors=True)
         return problems
 
     def _last_resort_destroy(self, name: str) -> None:
