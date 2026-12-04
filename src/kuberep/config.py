@@ -271,6 +271,66 @@ class Scenario(Strict):
         return params
 
 
+# ---------------------------------------------------------------- traces
+
+
+class TraceColumn(Strict):
+    name: str
+    type: str = "str"
+    unit: str = ""
+    description: str = ""
+
+
+class TraceSource(Strict):
+    """Where the raw trace bytes come from. Exactly one of ``file`` (bundled, relative to the
+    catalog file's directory) or ``url`` (remote, fetched only on explicit request)."""
+
+    file: str | None = None
+    url: str | None = None
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size_bytes: int | None = Field(None, ge=0)
+    compression: Literal["none", "gzip", "tar.gz"] = "none"
+    member: str | None = None  # file inside a tar.gz archive
+    header: bool = True  # first line is a header row
+    columns: list[str] = Field(default_factory=list)  # column names when header is False
+
+    @model_validator(mode="after")
+    def _one(self) -> TraceSource:
+        if bool(self.file) == bool(self.url):
+            raise ValueError("exactly one of 'file' (bundled) or 'url' (remote) is required")
+        if self.compression == "tar.gz" and not self.member:
+            raise ValueError("compression 'tar.gz' needs 'member' (file inside the archive)")
+        if not self.header and not self.columns:
+            raise ValueError("headerless sources must list 'columns'")
+        return self
+
+
+class TraceSpec(Strict):
+    format: str  # adapter name in kuberep.traces.adapters
+    dataset: str  # upstream dataset name
+    version: str  # dataset version / release
+    homepage: str = ""
+    license: str  # SPDX id where one exists
+    license_url: str = ""
+    redistributable: bool = False  # may the raw bytes be bundled in this repository?
+    attribution: str
+    citation: str = ""
+    source: TraceSource
+    excerpt: str = ""  # how a bundled excerpt was derived from the upstream file
+    schema_: list[TraceColumn] = Field(default_factory=list, alias="schema")
+    options: dict[str, Any] = Field(default_factory=dict)  # adapter options (filters, reference units)
+    normalization: dict[str, Any] = Field(default_factory=dict)  # trace-specific normalization defaults
+    assumptions: list[str] = Field(default_factory=list)
+
+
+class Trace(Strict):
+    apiVersion: Literal["kuberep.dev/v1alpha1"] = API_VERSION
+    kind: Literal["Trace"] = "Trace"
+    metadata: Metadata
+    status: Status = Status.EXPERIMENTAL
+    spec: TraceSpec
+
+
 # ---------------------------------------------------------------- experiment
 
 
@@ -327,6 +387,7 @@ KINDS: dict[str, type[BaseModel]] = {
     "Topology": Topology,
     "Component": Component,
     "Scenario": Scenario,
+    "Trace": Trace,
     "Experiment": Experiment,
 }
 

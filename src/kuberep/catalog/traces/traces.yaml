@@ -1,0 +1,329 @@
+# Trace catalog (kind: Trace). Bundled files live in ./data and are listed in ./NOTICE.md.
+# Remote entries are NEVER downloaded implicitly: `kuberep traces fetch NAME` downloads, verifies the
+# pinned sha256 and caches under $KUBEREP_HOME/traces. Normalization: docs/traces.md.
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: synthetic-small
+  description: 60 synthetic jobs (small/medium/gpu classes) in KubeREP's own CSV format; offline fixture.
+status: experimental
+spec:
+  format: kuberep-jobs
+  dataset: kuberep-synthetic-fixture
+  version: "2026-12-04"
+  license: MIT
+  license_url: https://opensource.org/license/mit
+  redistributable: true
+  attribution: Generated for KubeREP (seeded stdlib random, seed 20261204); not derived from any production trace.
+  source:
+    file: data/synthetic-jobs.csv
+    sha256: 0e9905934463003285d6a4e31372690dbfb93d8cff55e402474e381035355c97
+    size_bytes: 2552
+  schema:
+    - {name: id, type: str, description: "job identifier"}
+    - {name: submit_s, type: float, unit: s, description: "arrival offset"}
+    - {name: duration_s, type: float, unit: s, description: "runtime"}
+    - {name: cpu, type: quantity, unit: cores, description: "per-pod CPU request (Kubernetes quantity)"}
+    - {name: memory, type: quantity, unit: bytes, description: "per-pod memory request (Kubernetes quantity)"}
+    - {name: gpus, type: int, description: "per-pod GPUs"}
+    - {name: replicas, type: int, description: "pods per job"}
+    - {name: priority, type: int, description: "optional priority value (empty = none)"}
+    - {name: queue, type: str, description: "optional queue name"}
+    - {name: class, type: str, description: "workload class"}
+  normalization: {max_jobs: 60, sample: first}
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: alibaba-gpu-v2020-sample
+  description: 300 real task rows of the Alibaba PAI GPU trace (v2020, pai_task_table), 900 s window; bundled (CC-BY 4.0).
+status: experimental
+spec:
+  format: alibaba-gpu-v2020-task
+  dataset: alibaba/clusterdata cluster-trace-gpu-v2020 (pai_task_table)
+  version: v2020
+  homepage: https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020
+  license: CC-BY-4.0
+  license_url: https://raw.githubusercontent.com/alibaba/clusterdata/3858992ca41bf92082e6d6522ddf0bebd14e838b/cluster-trace-gpu-v2020/LICENSE
+  redistributable: true
+  attribution: "Alibaba PAI GPU cluster trace v2020 (Alibaba Group), CC BY 4.0. Excerpt: 300 rows, unmodified."
+  citation: >-
+    Qizhen Weng et al. "MLaaS in the Wild: Workload Analysis and Scheduling in Large-Scale Heterogeneous GPU
+    Clusters", USENIX NSDI 2022.
+  source:
+    file: data/alibaba-gpu-v2020-pai-task-sample.csv
+    sha256: 00ec202dcffd41759d0bebd2bef6a89dd97cb884d6adb866da3fddb8775a3f83
+    size_bytes: 28897
+    header: false
+    columns: [job_name, task_name, inst_num, status, start_time, end_time, plan_cpu, plan_mem, plan_gpu, gpu_type]
+  excerpt: >-
+    From pai_task_table.csv inside pai_task_table.tar.gz (sha256 cd1d6dc3...ac40e5): the first 300 rows with
+    status=Terminated, non-empty start_time/end_time and start_time >= 2000000, ordered by
+    (start_time, job_name, task_name); rows copied byte-for-byte in their original file order.
+  schema:
+    - {name: job_name, type: str, description: "job id (hash)"}
+    - {name: task_name, type: str, description: "task role (worker, ps, tensorflow, ...)"}
+    - {name: inst_num, type: float, description: "instances of the task"}
+    - {name: status, type: str, description: "Terminated | Failed | Running | Waiting"}
+    - {name: start_time, type: float, unit: s, description: "task launch timestamp"}
+    - {name: end_time, type: float, unit: s, description: "task completion timestamp"}
+    - {name: plan_cpu, type: float, unit: "% of a core", description: "requested CPU (600 = 6 cores)"}
+    - {name: plan_mem, type: float, unit: GiB, description: "requested memory (README says GB; values are k/1024)"}
+    - {name: plan_gpu, type: float, unit: "% of a GPU", description: "requested GPU (50 = half a GPU)"}
+    - {name: gpu_type, type: str, description: "GPU model (MISC, P100, T4, V100, ...)"}
+  options: {include_status: [Terminated]}
+  normalization:
+    max_jobs: 50
+    compression: 30
+    max_duration_s: 120
+    max_replicas: 4
+    defaults: {gpus: 0}
+  assumptions:
+    - Arrival is the task launch time (start_time); the original cluster's queueing delay is not replayed.
+    - Only Terminated tasks are kept (Failed/Running/Waiting rows are filtered and counted).
+    - plan_mem is interpreted as GiB (values are multiples of 1/1024, consistent with MiB/1024).
+    - An empty plan_gpu is treated as a CPU-only task via the explicit default gpus=0 (counted in provenance).
+    - Fractional GPU requests (GPU sharing) are rounded per gpu_rounding (default ceil); sharing semantics are lost.
+    - The trace's gpu_type is kept in job.source but not mapped to a node selector.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: alibaba-gpu-v2020
+  description: Full Alibaba PAI GPU v2020 task table (1.26 M rows, 35.5 MB tar.gz); download on demand.
+status: experimental
+spec:
+  format: alibaba-gpu-v2020-task
+  dataset: alibaba/clusterdata cluster-trace-gpu-v2020 (pai_task_table)
+  version: v2020
+  homepage: https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020
+  license: CC-BY-4.0
+  license_url: https://raw.githubusercontent.com/alibaba/clusterdata/3858992ca41bf92082e6d6522ddf0bebd14e838b/cluster-trace-gpu-v2020/LICENSE
+  redistributable: true
+  attribution: Alibaba PAI GPU cluster trace v2020 (Alibaba Group), CC BY 4.0.
+  citation: >-
+    Qizhen Weng et al. "MLaaS in the Wild: Workload Analysis and Scheduling in Large-Scale Heterogeneous GPU
+    Clusters", USENIX NSDI 2022.
+  source:
+    url: https://aliopentrace.oss-cn-beijing.aliyuncs.com/v2020GPUTraces/pai_task_table.tar.gz
+    sha256: cd1d6dc3215d2a8607ccf6b6dd952b5db776df86926c73259fea7c1499ac40e5
+    size_bytes: 35514117
+    compression: tar.gz
+    member: pai_task_table.csv
+    header: false
+    columns: [job_name, task_name, inst_num, status, start_time, end_time, plan_cpu, plan_mem, plan_gpu, gpu_type]
+  schema:
+    - {name: job_name, type: str, description: "job id (hash)"}
+    - {name: task_name, type: str, description: "task role (worker, ps, tensorflow, ...)"}
+    - {name: inst_num, type: float, description: "instances of the task"}
+    - {name: status, type: str, description: "Terminated | Failed | Running | Waiting"}
+    - {name: start_time, type: float, unit: s, description: "task launch timestamp"}
+    - {name: end_time, type: float, unit: s, description: "task completion timestamp"}
+    - {name: plan_cpu, type: float, unit: "% of a core", description: "requested CPU (600 = 6 cores)"}
+    - {name: plan_mem, type: float, unit: GiB, description: "requested memory (README says GB; values are k/1024)"}
+    - {name: plan_gpu, type: float, unit: "% of a GPU", description: "requested GPU (50 = half a GPU)"}
+    - {name: gpu_type, type: str, description: "GPU model (MISC, P100, T4, V100, ...)"}
+  options: {include_status: [Terminated]}
+  normalization:
+    # the earliest Terminated task (t=542323 s) is an outlier; start the default 1 h window at t=2000000 s,
+    # the same region as the bundled sample (origin + 1457677 s)
+    max_jobs: 200
+    window_start_s: 1457677
+    window_s: 3600
+    compression: 60
+    max_duration_s: 300
+    max_replicas: 4
+    defaults: {gpus: 0}
+  assumptions:
+    - Arrival is the task launch time (start_time); the original cluster's queueing delay is not replayed.
+    - Only Terminated tasks are kept (Failed/Running/Waiting rows are filtered and counted).
+    - plan_mem is interpreted as GiB (values are multiples of 1/1024, consistent with MiB/1024).
+    - An empty plan_gpu is treated as a CPU-only task via the explicit default gpus=0 (counted in provenance).
+    - Fractional GPU requests (GPU sharing) are rounded per gpu_rounding (default ceil); sharing semantics are lost.
+    - The trace's gpu_type is kept in job.source but not mapped to a node selector.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: google-2011-sample
+  description: 120 complete tasks (381 events) from Google cluster-data 2011 task_events part 0; bundled (CC-BY 4.0).
+status: experimental
+spec:
+  format: google-2011-task-events
+  dataset: google/cluster-data ClusterData2011_2 (task_events)
+  version: clusterdata-2011-2
+  homepage: https://github.com/google/cluster-data
+  license: CC-BY-4.0
+  license_url: https://creativecommons.org/licenses/by/4.0/
+  redistributable: true
+  attribution: "Google cluster-usage traces (ClusterData2011_2), Google LLC, CC BY 4.0. Excerpt: 381 rows, unmodified."
+  citation: >-
+    John Wilkes. "More Google cluster data." Google research blog, Nov 2011; and C. Reiss, J. Wilkes,
+    J. L. Hellerstein, "Google cluster-usage traces: format + schema", 2011.
+  source:
+    file: data/google-2011-task-events-sample.csv
+    sha256: 64500e6a3e527561b52afbf5c61814e7fae1652992545a2a47c798e93f844ad4
+    size_bytes: 41981
+    header: false
+    columns: [time, missing_info, job_id, task_index, machine_id, event_type, user, scheduling_class, priority, cpu_request, memory_request, disk_request, different_machines]
+  excerpt: >-
+    From task_events/part-00000-of-00500.csv.gz (sha256 eae977d5...e10f18, matches the bucket's SHA256SUM):
+    the first 120 tasks (ordered by first SUBMIT time > 0, job ID, task index) that have SUBMIT (time > 0),
+    SCHEDULE and FINISH events in that part; every event row of those tasks is copied unmodified, in file order.
+  schema:
+    - {name: time, type: int, unit: microseconds, description: "event time; 0 = before the trace window"}
+    - {name: missing_info, type: int, description: "set when the record was synthesized/incomplete upstream"}
+    - {name: job_id, type: int}
+    - {name: task_index, type: int}
+    - {name: machine_id, type: int}
+    - {name: event_type, type: int, description: "0 SUBMIT, 1 SCHEDULE, 2 EVICT, 3 FAIL, 4 FINISH, 5 KILL, 6 LOST, 7/8 UPDATE"}
+    - {name: user, type: str, description: "hashed user name"}
+    - {name: scheduling_class, type: int, description: "0 (least latency-sensitive) .. 3"}
+    - {name: priority, type: int, description: "0 .. 11"}
+    - {name: cpu_request, type: float, unit: normalized, description: "relative to the largest machine (0..1)"}
+    - {name: memory_request, type: float, unit: normalized, description: "relative to the largest machine (0..1)"}
+    - {name: disk_request, type: float, unit: normalized}
+    - {name: different_machines, type: bool}
+  options: {reference_cpu_cores: 32, reference_memory_gib: 128}
+  normalization:
+    max_jobs: 120
+    compression: 10
+    defaults: {gpus: 0}
+  assumptions:
+    - Requests are normalized to the largest machine; the reference machine (1.0 = 32 cores, 128 GiB) is an
+      illustrative assumption, NOT published by the dataset. Override with trace_options.
+    - The trace has no GPUs; gpus is filled with the explicit default 0 (counted in provenance).
+    - One job per task (replicas 1); arrival = last SUBMIT before the first SCHEDULE that ends in FINISH;
+      duration = FINISH - SCHEDULE. Tasks without FINISH in the file are dropped (incomplete_tasks).
+    - Times are microseconds (trace format document); part 0 starting at ~600 s is consistent with that.
+    - Priorities (0-11) are only applied with use_priority=true.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: google-2011-task-events-part0
+  description: Google cluster-data 2011 task_events part 0 of 500 (450 k events, 4.1 MB gz); download on demand.
+status: experimental
+spec:
+  format: google-2011-task-events
+  dataset: google/cluster-data ClusterData2011_2 (task_events)
+  version: clusterdata-2011-2
+  homepage: https://github.com/google/cluster-data
+  license: CC-BY-4.0
+  license_url: https://creativecommons.org/licenses/by/4.0/
+  redistributable: true
+  attribution: Google cluster-usage traces (ClusterData2011_2), Google LLC, CC BY 4.0.
+  citation: >-
+    C. Reiss, J. Wilkes, J. L. Hellerstein, "Google cluster-usage traces: format + schema", 2011.
+  source:
+    url: https://commondatastorage.googleapis.com/clusterdata-2011-2/task_events/part-00000-of-00500.csv.gz
+    sha256: eae977d521bc6ed5d8deef56f1e06009d41844d4eb9a7e308e610d68e1b10f18
+    size_bytes: 4139742
+    compression: gzip
+    header: false
+    columns: [time, missing_info, job_id, task_index, machine_id, event_type, user, scheduling_class, priority, cpu_request, memory_request, disk_request, different_machines]
+  schema:
+    - {name: time, type: int, unit: microseconds, description: "event time; 0 = before the trace window"}
+    - {name: missing_info, type: int, description: "set when the record was synthesized/incomplete upstream"}
+    - {name: job_id, type: int}
+    - {name: task_index, type: int}
+    - {name: machine_id, type: int}
+    - {name: event_type, type: int, description: "0 SUBMIT, 1 SCHEDULE, 2 EVICT, 3 FAIL, 4 FINISH, 5 KILL, 6 LOST, 7/8 UPDATE"}
+    - {name: user, type: str, description: "hashed user name"}
+    - {name: scheduling_class, type: int, description: "0 (least latency-sensitive) .. 3"}
+    - {name: priority, type: int, description: "0 .. 11"}
+    - {name: cpu_request, type: float, unit: normalized, description: "relative to the largest machine (0..1)"}
+    - {name: memory_request, type: float, unit: normalized, description: "relative to the largest machine (0..1)"}
+    - {name: disk_request, type: float, unit: normalized}
+    - {name: different_machines, type: bool}
+  options: {reference_cpu_cores: 32, reference_memory_gib: 128}
+  normalization:
+    max_jobs: 200
+    compression: 10
+    on_missing: skip
+    defaults: {gpus: 0}
+  assumptions:
+    - Requests are normalized to the largest machine; the reference machine (1.0 = 32 cores, 128 GiB) is an
+      illustrative assumption, NOT published by the dataset. Override with trace_options.
+    - The trace has no GPUs; gpus is filled with the explicit default 0 (counted in provenance).
+    - One job per task (replicas 1); arrival = last SUBMIT before the first SCHEDULE that ends in FINISH;
+      duration = FINISH - SCHEDULE. Tasks without FINISH in the file are dropped (incomplete_tasks).
+    - Times are microseconds (trace format document); part 0 starting at ~600 s is consistent with that.
+    - Priorities (0-11) are only applied with use_priority=true.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: alibaba-gpu-v2023-openb
+  description: Alibaba GPU v2023 OpenB pod list (8 k pods, 575 KB); download on demand only (redistribution unclear).
+status: experimental
+spec:
+  format: alibaba-gpu-v2023-pod
+  dataset: alibaba/clusterdata cluster-trace-gpu-v2023 (openb_pod_list_default)
+  version: v2023
+  homepage: https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2023
+  license: LicenseRef-alibaba-clusterdata-research
+  license_url: https://github.com/alibaba/clusterdata#readme
+  redistributable: false
+  attribution: Alibaba GPU cluster trace v2023 (Alibaba Group); repository terms - research/study use.
+  citation: >-
+    Qizhen Weng et al. "Beware of Fragmentation: Scheduling GPU-Sharing Workloads with Fragmentation Gradient
+    Descent", USENIX ATC 2023.
+  source:
+    url: https://raw.githubusercontent.com/alibaba/clusterdata/3858992ca41bf92082e6d6522ddf0bebd14e838b/cluster-trace-gpu-v2023/csv/openb_pod_list_default.csv
+    sha256: 1ee7ed79c27a3b0861cda8ddba86a004c6aba904caafa329a76ae93ca63834a8
+    size_bytes: 575468
+  schema:
+    - {name: name, type: str}
+    - {name: cpu_milli, type: int, unit: millicores}
+    - {name: memory_mib, type: int, unit: MiB}
+    - {name: num_gpu, type: int}
+    - {name: gpu_milli, type: int, unit: "1/1000 GPU", description: "per-GPU share when num_gpu = 1"}
+    - {name: gpu_spec, type: str, description: "required GPU model(s); empty = any"}
+    - {name: qos, type: str}
+    - {name: pod_phase, type: str}
+    - {name: creation_time, type: int, unit: s}
+    - {name: deletion_time, type: int, unit: s}
+    - {name: scheduled_time, type: int, unit: s}
+  normalization:
+    # creation times span ~150 days and are sparse early on: replay the whole span, heavily compressed
+    max_jobs: 200
+    compression: 20000
+    max_duration_s: 300
+    on_missing: skip
+  assumptions:
+    - No LICENSE file covers this subdirectory, so it is fetched on demand and never bundled.
+    - duration = deletion_time - scheduled_time; pods never scheduled have no duration (skipped, counted).
+    - GPU sharing (gpu_milli < 1000) becomes a fractional request rounded per gpu_rounding.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Trace
+metadata:
+  name: azure-llm-code-2023
+  description: Azure LLM inference trace 2023 (code), request arrivals only; needs explicit resource/duration defaults.
+status: experimental
+spec:
+  format: azure-llm-inference
+  dataset: Azure/AzurePublicDataset AzureLLMInferenceTrace_code
+  version: "2023"
+  homepage: https://github.com/Azure/AzurePublicDataset
+  license: CC-BY-4.0
+  license_url: https://raw.githubusercontent.com/Azure/AzurePublicDataset/77ed9f007086c68a9780a2091a1259523fef508d/LICENSE
+  redistributable: true
+  attribution: Azure Public Dataset (Microsoft), AzureLLMInferenceTrace_code, CC BY 4.0.
+  citation: >-
+    Pratyush Patel et al. "Splitwise: Efficient Generative LLM Inference Using Phase Splitting", ISCA 2024.
+  source:
+    url: https://raw.githubusercontent.com/Azure/AzurePublicDataset/77ed9f007086c68a9780a2091a1259523fef508d/data/AzureLLMInferenceTrace_code.csv
+    sha256: 54e9a6d2a4bd06ba1e060304b900abbc74cbea53de96506e60fe5bb4f2277fb6
+    size_bytes: 320117
+  schema:
+    - {name: TIMESTAMP, type: datetime, description: "request arrival (UTC assumed)"}
+    - {name: ContextTokens, type: int}
+    - {name: GeneratedTokens, type: int}
+  normalization: {max_jobs: 200, sample: first}
+  assumptions:
+    - >-
+      Only arrivals are real. CPU, memory, GPUs and duration do not exist in this dataset and MUST be supplied
+      as explicit defaults, e.g. -p 'defaults={duration_s: 5, cpu: 500m, memory: 1Gi, gpus: 0}'; the load is
+      rejected otherwise.

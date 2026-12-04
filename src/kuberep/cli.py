@@ -81,7 +81,8 @@ def doctor(as_json: JsonOpt = False) -> None:
 
 
 @catalog_app.command("list")
-def catalog_list(kind: Annotated[str, typer.Argument(help="profiles|scenarios|topologies|components|stacks")] = "profiles",
+def catalog_list(kind: Annotated[str, typer.Argument(
+                     help="profiles|scenarios|topologies|components|traces|stacks")] = "profiles",
                  as_json: JsonOpt = False) -> None:
     """List catalog entries with their validation status."""
     from .catalog import Catalog
@@ -93,9 +94,9 @@ def catalog_list(kind: Annotated[str, typer.Argument(help="profiles|scenarios|to
         rows = [{"name": n, "description": s.DESCRIPTION, "components": s.COMPONENTS} for n, s in sorted(STACKS.items())]
     else:
         table = {"profiles": cat.profiles, "scenarios": cat.scenarios, "topologies": cat.topologies,
-                 "components": cat.components}.get(kind)
+                 "components": cat.components, "traces": cat.traces}.get(kind)
         if table is None:
-            raise typer.BadParameter("kind must be profiles|scenarios|topologies|components|stacks")
+            raise typer.BadParameter("kind: profiles|scenarios|topologies|components|traces|stacks")
         rows = [{"name": n, "status": getattr(o, "status", None) and o.status.value,
                  "description": o.metadata.description} for n, o in sorted(table.items())]
     if as_json:
@@ -163,6 +164,8 @@ def validate(path: Path, as_json: JsonOpt = False) -> None:
 
         raise CapabilityError(f"scenario '{sc.metadata.name}' requires {sorted(m.value for m in missing)} "
                               f"not provided by backend '{lab.backend_name}'")
+    if exp.workload.source == "trace" or params.get("trace"):
+        lab._resolve_trace(sc, dict(params), exp.workload.source, exp.workload.trace)
     if exp.scheduling.stack:
         lab.profile.spec.supported_stacks and exp.scheduling.stack not in lab.profile.spec.supported_stacks and \
             _fail(f"stack '{exp.scheduling.stack}' not supported by profile '{exp.environment.profile}'")
