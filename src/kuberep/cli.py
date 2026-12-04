@@ -406,6 +406,21 @@ def compare(
         raise typer.Exit(1)
 
 
+def _load_cli_extensions() -> None:
+    """Feature modules named ``kuberep/cli_<feature>.py`` define ``register(app)`` to add commands."""
+    import importlib
+    import pkgutil
+
+    import kuberep
+
+    for m in pkgutil.iter_modules(kuberep.__path__):
+        if m.name.startswith("cli_"):
+            importlib.import_module(f"kuberep.{m.name}").register(app)
+
+
+_load_cli_extensions()
+
+
 def main() -> None:
     try:
         app()
