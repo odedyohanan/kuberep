@@ -44,7 +44,7 @@ class Status(str, Enum):
 
 
 class Metadata(Strict):
-    name: str
+    name: str = Field(pattern=r"^[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?$")  # also used in paths (J-SEC-06)
     description: str = ""
     labels: dict[str, str] = Field(default_factory=dict)
 

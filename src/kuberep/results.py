@@ -21,6 +21,7 @@ import csv
 import io
 import json
 import platform
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -37,7 +38,8 @@ SCHEMA_VERSION = "kuberep.dev/result/v1alpha1"
 
 
 def new_run_id(name: str) -> str:
-    return f"{time.strftime('%Y%m%d-%H%M%S')}-{name[:30]}-{uuid.uuid4().hex[:6]}"
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip(".-")[:30] or "run"  # no path components (J-SEC-06)
+    return f"{time.strftime('%Y%m%d-%H%M%S')}-{safe}-{uuid.uuid4().hex[:6]}"
 
 
 def host_info() -> dict[str, Any]:

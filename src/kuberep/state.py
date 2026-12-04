@@ -67,13 +67,17 @@ class EnvState:
         return envs_dir() / self.name
 
     def save(self) -> None:
-        self.dir.mkdir(parents=True, exist_ok=True)
+        # Owner-only: the env dir holds cluster-admin kubeconfigs (J-SEC-07).
+        home().mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(self.dir, 0o700)
         tmp = self.dir / "state.json.tmp"
         tmp.write_text(json.dumps(asdict(self), indent=2, sort_keys=True))
         tmp.replace(self.dir / "state.json")
 
     @classmethod
     def load(cls, name: str) -> EnvState:
+        validate_env_name(name)  # never build paths from unvalidated names (J-SEC-05)
         path = envs_dir() / name / "state.json"
         if not path.exists():
             raise EnvironmentNotFound(
@@ -85,7 +89,9 @@ class EnvState:
     def from_dict(cls, data: dict) -> EnvState:
         """Tolerant of unknown keys (newer state files) and missing ones (older state files)."""
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in known})
+        st = cls(**{k: v for k, v in data.items() if k in known})
+        validate_env_name(st.name)  # a crafted state.json must not redirect `down` outside envs/
+        return st
 
     @classmethod
     def exists(cls, name: str) -> bool:

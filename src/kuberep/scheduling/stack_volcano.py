@@ -22,7 +22,7 @@ from typing import Any
 from kubernetes.client.rest import ApiException
 
 from ..kube import Kube
-from ..safety import OWNED_LABELS, OWNED_SELECTOR, RUN_LABEL
+from ..safety import EXPERIMENT_SELECTOR, OWNED_LABELS, RUN_LABEL
 from ..workloads.model import Job
 from . import register
 from .base import RenderContext, Rendered, SchedulingStack
@@ -83,7 +83,7 @@ class VolcanoStack(SchedulingStack):
 
     def teardown(self, kube: Kube, ctx: RenderContext) -> None:
         """Delete run-labelled (or, for run_id='*', all KubeREP-owned) vcjobs, then their queues."""
-        sel = OWNED_SELECTOR if ctx.run_id == "*" else f"{RUN_LABEL}={ctx.run_id}"
+        sel = EXPERIMENT_SELECTOR if ctx.run_id == "*" else f"{RUN_LABEL}={ctx.run_id}"
         if not _api_present(kube):
             return
         ns_args = ["-A"] if ctx.run_id == "*" else ["-n", ctx.namespace]
