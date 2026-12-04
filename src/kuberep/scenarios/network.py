@@ -58,6 +58,7 @@ SERVICE_LABEL = "kuberep.dev/net-service"
 ROLE_LABEL = "kuberep.dev/net-role"
 HOSTNAME_LABEL = "kubernetes.io/hostname"
 PERCENTILES = "50,90,95,99,99.9"
+HIST_RESOLUTION_S = "0.0001"  # fortio default 1 ms buckets would blur sub-ms in-cluster latency
 GRAPHS = ("client-server", "chain", "fanout")
 PLACEMENTS = ("any", "same-node", "cross-node")
 
@@ -203,7 +204,7 @@ def fortio_load_args(url: str, *, qps: float, concurrency: int, duration_s: floa
     args = ["load", "-allow-initial-errors", "-quiet",
             "-json", f"{RESULTS_DIR}/fortio.json",
             "-qps", _num(qps), "-c", str(int(concurrency)), "-t", f"{_num(duration_s)}s",
-            "-timeout", f"{_num(timeout_s)}s", "-p", PERCENTILES]
+            "-timeout", f"{_num(timeout_s)}s", "-p", PERCENTILES, "-r", HIST_RESOLUTION_S]
     if payload_bytes > 0:
         args += ["-payload-size", str(int(payload_bytes))]
     if access_log:
@@ -392,6 +393,29 @@ def schedulable_workers(ctx: RunContext) -> list[str]:
     return [name for _, name in sorted(out)]
 
 
+def check_data_plane(ctx: RunContext, timeout: float = 60) -> None:
+    """Service networking needs kube-proxy and CoreDNS Ready on every node; fail clearly otherwise.
+
+    Observed on a Docker VM shared by many kind clusters: kube-proxy crash-loops with
+    ``fsnotify watcher init: too many open files`` (fs.inotify.max_user_instances exhausted), the
+    cluster still looks Ready, and every request fails with DNS timeouts.
+    """
+    from ..errors import ExperimentError as _E
+
+    def ok() -> bool:
+        pods = ctx.kube.core.list_namespaced_pod("kube-system").items
+        sel = [p for p in pods if (p.metadata.labels or {}).get("k8s-app") in ("kube-proxy", "kube-dns")]
+        return bool(sel) and all(pod_ready(p) for p in sel)
+
+    try:
+        ctx.kube.wait_for("kube-proxy and CoreDNS Ready", ok, timeout, interval=2.0, error=_E)
+    except _E as exc:
+        raise ExperimentError(
+            f"cluster data plane not ready: {exc}",
+            hint="check `kubectl -n kube-system logs -l k8s-app=kube-proxy`; 'too many open files' means the "
+                 "container VM's fs.inotify.max_user_instances is exhausted (kind known issue)") from exc
+
+
 def pods_of(ctx: RunContext, selector: str) -> list[Any]:
     return ctx.kube.core.list_namespaced_pod(ctx.namespace, label_selector=selector).items
 
@@ -441,6 +465,13 @@ def wait_job(ctx: RunContext, job: str, deadline: float) -> str:
                     t = s.state.terminated
                     if t and t.exit_code:
                         detail = f" ({s.name} exited {t.exit_code}: {t.reason})"
+                        try:
+                            tail = ctx.kube.core.read_namespaced_pod_log(
+                                pod.metadata.name, ctx.namespace, container=s.name, tail_lines=20)
+                            ctx.artifacts.text(f"load-{s.name}-failed.log", tail)
+                            detail += "; last output: " + " | ".join(tail.strip().splitlines()[-3:])
+                        except ApiException:
+                            pass
             raise ExperimentError(f"load generator job {job} failed{detail}")
         if time.monotonic() > deadline:
             raise ExperimentTimeout(f"load generator job {job} did not finish in time")
@@ -578,6 +609,7 @@ class NetworkRunner(ScenarioRunner):
 
     def deploy(self, ctx: RunContext, s: dict[str, Any]) -> Deployment:
         nodes = build_graph(s["graph"], s["services"], run_suffix(ctx.run_id))
+        check_data_plane(ctx)
         workers = schedulable_workers(ctx) if s["placement"] != "any" else []
         plan = plan_placement(nodes, s["placement"], workers)
         objs: list[dict[str, Any]] = []
