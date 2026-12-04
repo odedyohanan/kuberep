@@ -1,0 +1,60 @@
+{
+  "checksum": "8a17effc55530b85abbab97eee81cfa82c018980eb78b605d8dc5ea7e0ad02a8",
+  "generator": "kuberep.synthetic/v1",
+  "kind": "batch-arrivals",
+  "name": "mixed-job-sizes",
+  "parameters": {
+    "arrival_pattern": "poisson",
+    "burst_gap_s": 0.0,
+    "bursts": 1,
+    "classes": [
+      {
+        "cpu": "2",
+        "duration_s": [
+          10,
+          20
+        ],
+        "memory": "4Gi",
+        "name": "single",
+        "replicas": 1,
+        "weight": 3
+      },
+      {
+        "cpu": "2",
+        "duration_s": [
+          15,
+          30
+        ],
+        "memory": "4Gi",
+        "name": "medium",
+        "replicas": 4,
+        "weight": 2
+      },
+      {
+        "cpu": "2",
+        "duration_s": [
+          20,
+          40
+        ],
+        "memory": "4Gi",
+        "name": "wide",
+        "replicas": 8,
+        "weight": 1
+      }
+    ],
+    "gang": true,
+    "interval_s": 1.0,
+    "jobs": 16
+  },
+  "provenance": {
+    "deterministic": true,
+    "type": "synthetic"
+  },
+  "seed": 42,
+  "totals": {
+    "gpus_requested": 0,
+    "jobs": 16,
+    "pods": 51,
+    "span_s": 9.228
+  }
+}

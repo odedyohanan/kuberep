@@ -45,7 +45,7 @@ spec:
     crd_groups: [scheduling.run.ai, kai.scheduler]
     # helm keeps kai-resource-reservation, the default queues and the SchedulingShard (resource policy keep)
     namespaces: [kai-scheduler, kai-resource-reservation]
-  platforms_validated: []
+  platforms_validated: [darwin-arm64-docker-kind-v0.33.0-k8s-v1.37.0]
   limitations:
     - Optional integration; only the batch/v1 Job path with KAI's pre-created default-queue is used.
     - On KWOK nodes GPUs are static extended resources; no fake-gpu-operator, no GPU sharing/fractions.

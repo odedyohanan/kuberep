@@ -1,0 +1,19 @@
+{
+  "components": {
+    "kueue": {
+      "images": [
+        "registry.k8s.io/kueue/kueue:v0.21.0"
+      ],
+      "install": {
+        "server_side": true,
+        "type": "manifest",
+        "urls": [
+          "https://github.com/kubernetes-sigs/kueue/releases/download/v0.21.0/manifests.yaml"
+        ]
+      },
+      "upstream": "https://github.com/kubernetes-sigs/kueue",
+      "version": "v0.21.0"
+    }
+  },
+  "kuberep": "0.1.0"
+}
