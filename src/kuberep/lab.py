@@ -770,7 +770,9 @@ class Lab:
         return info
 
     def diagnostics(self, out: str | Path) -> list[str]:
-        return self.kube.dump_diagnostics(Path(out), namespaces=[WORKLOAD_NAMESPACE])
+        # include deployed components' namespaces so controller logs are in the bundle
+        namespaces = [WORKLOAD_NAMESPACE] + [d["namespace"] for d in self.state.deployed if d.get("namespace")]
+        return self.kube.dump_diagnostics(Path(out), namespaces=list(dict.fromkeys(namespaces)))
 
     def deploy(self, path: str | Path, *, build: bool = True, wait: bool = True, timeout: float | None = None,
                dry_run: bool = False) -> dict[str, Any]:
