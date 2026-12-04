@@ -11,3 +11,4 @@ build/
 /.kuberep/
 .claude/settings.local.json
 .claude/worktrees/
+.venv*/

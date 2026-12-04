@@ -1,0 +1,233 @@
+{
+  "AbortOn": 0,
+  "AccessLoggerInfo": "",
+  "ActualDuration": 10001100671,
+  "ActualQPS": 49.994497250671664,
+  "AllowHalfClose": false,
+  "CACert": "",
+  "Cert": "",
+  "Compression": false,
+  "ConnReuseRange": [
+    0,
+    0
+  ],
+  "ConnectionStats": {
+    "Avg": 9.5563e-05,
+    "Count": 2,
+    "Data": [
+      {
+        "Count": 2,
+        "End": 9.8792e-05,
+        "Percent": 100,
+        "Start": 9.2334e-05
+      }
+    ],
+    "Max": 9.8792e-05,
+    "Min": 9.2334e-05,
+    "Percentiles": [
+      {
+        "Percentile": 50,
+        "Value": 9.2334e-05
+      },
+      {
+        "Percentile": 90,
+        "Value": 9.75004e-05
+      },
+      {
+        "Percentile": 95,
+        "Value": 9.81462e-05
+      },
+      {
+        "Percentile": 99,
+        "Value": 9.866284e-05
+      },
+      {
+        "Percentile": 99.9,
+        "Value": 9.8779084e-05
+      }
+    ],
+    "StdDev": 3.2289999999999266e-06,
+    "Sum": 0.000191126
+  },
+  "ContentType": "",
+  "DisableFastClient": false,
+  "DisableKeepAlive": false,
+  "DurationHistogram": {
+    "Avg": 0.000424367112,
+    "Count": 500,
+    "Data": [
+      {
+        "Count": 30,
+        "End": 0.00030000000000000003,
+        "Percent": 6,
+        "Start": 0.000233084
+      },
+      {
+        "Count": 282,
+        "End": 0.0004,
+        "Percent": 62.4,
+        "Start": 0.00030000000000000003
+      },
+      {
+        "Count": 108,
+        "End": 0.0005,
+        "Percent": 84,
+        "Start": 0.0004
+      },
+      {
+        "Count": 39,
+        "End": 0.0006000000000000001,
+        "Percent": 91.8,
+        "Start": 0.0005
+      },
+      {
+        "Count": 20,
+        "End": 0.0007,
+        "Percent": 95.8,
+        "Start": 0.0006000000000000001
+      },
+      {
+        "Count": 5,
+        "End": 0.0008,
+        "Percent": 96.8,
+        "Start": 0.0007
+      },
+      {
+        "Count": 10,
+        "End": 0.0009000000000000001,
+        "Percent": 98.8,
+        "Start": 0.0008
+      },
+      {
+        "Count": 3,
+        "End": 0.0016,
+        "Percent": 99.4,
+        "Start": 0.0014
+      },
+      {
+        "Count": 1,
+        "End": 0.0018000000000000002,
+        "Percent": 99.6,
+        "Start": 0.0016
+      },
+      {
+        "Count": 2,
+        "End": 0.002133633,
+        "Percent": 100,
+        "Start": 0.002
+      }
+    ],
+    "Max": 0.002133633,
+    "Min": 0.000233084,
+    "Percentiles": [
+      {
+        "Percentile": 50,
+        "Value": 0.00037801418439716315
+      },
+      {
+        "Percentile": 90,
+        "Value": 0.000576923076923077
+      },
+      {
+        "Percentile": 95,
+        "Value": 0.00068
+      },
+      {
+        "Percentile": 99,
+        "Value": 0.0014666666666666667
+      },
+      {
+        "Percentile": 99.9,
+        "Value": 0.002100224750000002
+      }
+    ],
+    "StdDev": 0.00018355962693818964,
+    "Sum": 0.21218355600000002
+  },
+  "ErrorsDurationHistogram": {
+    "Avg": 0,
+    "Count": 0,
+    "Data": null,
+    "Max": 0,
+    "Min": 0,
+    "StdDev": 0,
+    "Sum": 0
+  },
+  "Exactly": 0,
+  "FollowRedirects": false,
+  "GoMaxProcs": 8,
+  "H2": false,
+  "HTTP10": false,
+  "HTTPReqTimeOut": 3000000000,
+  "HeaderSizes": {
+    "Avg": 75,
+    "Count": 500,
+    "Data": [
+      {
+        "Count": 500,
+        "End": 75,
+        "Percent": 100,
+        "Start": 75
+      }
+    ],
+    "Max": 75,
+    "Min": 75,
+    "StdDev": 0,
+    "Sum": 37500
+  },
+  "ID": "2026-12-04-083119_svc0_62f6f3_kuberep_workloads_svc_cluster_local_80_echo_load_62f6f3_drtrt",
+  "IPCountMap": {
+    "10.96.154.223:80": 2
+  },
+  "Insecure": false,
+  "Jitter": false,
+  "Key": "",
+  "Labels": "svc0-62f6f3.kuberep-workloads.svc.cluster.local:80/echo , load-62f6f3-drtrt",
+  "LogErrors": true,
+  "MTLS": false,
+  "MethodOverride": "",
+  "NoCatchUp": false,
+  "NoResolveEachConn": false,
+  "NumCPU": 8,
+  "NumConnections": 1,
+  "NumThreads": 2,
+  "Offset": 0,
+  "RequestedDuration": "10s",
+  "RequestedQPS": "50",
+  "Resolution": 0.0001,
+  "Resolve": "",
+  "RetCodes": {
+    "200": 500
+  },
+  "RunID": 0,
+  "RunType": "HTTP",
+  "SequentialWarmup": false,
+  "Sizes": {
+    "Avg": 75,
+    "Count": 500,
+    "Data": [
+      {
+        "Count": 500,
+        "End": 75,
+        "Percent": 100,
+        "Start": 75
+      }
+    ],
+    "Max": 75,
+    "Min": 75,
+    "StdDev": 0,
+    "Sum": 37500
+  },
+  "SocketCount": 2,
+  "Sockets": [
+    1,
+    1
+  ],
+  "StartTime": "2026-12-04T08:31:19.239429665Z",
+  "URL": "http://svc0-62f6f3.kuberep-workloads.svc.cluster.local:80/echo",
+  "Uniform": false,
+  "UnixDomainSocket": "",
+  "UserCredentials": "",
+  "Version": "1.77.0",
+  "WarmupCalls": 2
+}

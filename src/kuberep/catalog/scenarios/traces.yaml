@@ -1,0 +1,44 @@
+# Trace replay: normalize a catalog trace (kind: Trace) into a canonical BatchWorkload and replay its
+# arrival sequence through the active scheduling stack with the shared 'batch' runner.
+# Normalization parameters left at null fall back to the trace's catalog defaults, then to the
+# built-in defaults (docs/traces.md#normalization). `time_scale` is a runner pacing factor applied
+# at submission time and is NOT part of the workload checksum; `compression` is part of it.
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: trace-replay
+  description: Replay a catalog trace (bundled fixture or fetched dataset) as a seeded, normalized job-arrival workload.
+status: experimental
+spec:
+  type: batch
+  requires_capabilities: [control-plane]
+  parameters:
+    trace: {type: str, default: synthetic-small, description: "catalog trace name; --trace overrides it"}
+    max_jobs: {type: int, default: null, minimum: 1, maximum: 5000, description: "upper bound on replayed jobs"}
+    sample: {type: str, default: null, choices: [first, random, stride], description: "how to reduce to max_jobs"}
+    window_start_s: {type: float, default: null, minimum: 0, description: "trace seconds after the first arrival"}
+    window_s: {type: float, default: null, minimum: 0, description: "trace-seconds window length"}
+    compression: {type: float, default: null, minimum: 0, description: "trace seconds per replay second"}
+    compress_durations: {type: bool, default: null, description: "also divide durations by compression"}
+    max_gap_s: {type: float, default: null, minimum: 0, description: "collapse idle gaps longer than this"}
+    min_duration_s: {type: float, default: null, minimum: 0}
+    max_duration_s: {type: float, default: null, minimum: 0}
+    cpu_scale: {type: float, default: null, minimum: 0}
+    memory_scale: {type: float, default: null, minimum: 0}
+    gpu_rounding: {type: str, default: null, choices: [ceil, floor, reject]}
+    max_replicas: {type: int, default: null, minimum: 1}
+    on_missing: {type: str, default: null, choices: [error, skip]}
+    defaults: {type: dict, default: null, description: "explicit values for missing fields (recorded in provenance)"}
+    use_priority: {type: bool, default: null}
+    trace_options: {type: dict, default: null, description: "adapter option overrides"}
+    target: {type: str, default: virtual, choices: [virtual, real]}
+    time_scale: {type: float, default: 1.0, minimum: 0}
+    complete_on: {type: str, default: completed, choices: [completed, placed]}
+    stall_s: {type: float, default: 30, minimum: 1}
+  expected_observations:
+    - identical workload_checksum for identical trace, normalization parameters and seed
+    - every replayed job placed or reported pending with an unschedulable reason
+  completion: all jobs Succeeded (or placed), or no progress for stall_s
+  timeout: 900
+  metrics: [queue_wait_s, pod_scheduling_latency_s, placement_by_pool, jobs_pending_at_end]
+  smoke: {max_jobs: 10, compression: 20}

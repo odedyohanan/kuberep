@@ -179,7 +179,7 @@ class Component(Strict):
 
 class ProfileSpec(Strict):
     backend: Literal["kind", "kwok", "hybrid", "existing"]
-    kubernetes_version: str | None = None  # e.g. "v1.33.1"; None -> backend default
+    kubernetes_version: str | None = Field(None, pattern=r"^v?\d+\.\d+(\.\d+)?$")  # e.g. "v1.33.1"; None -> backend default
     intended_use: str = ""
     topology: TopologyRef
     components: list[str] = Field(default_factory=list)
@@ -214,7 +214,7 @@ class ParameterSpec(Strict):
 
 
 class ScenarioSpec(Strict):
-    type: Literal["batch", "network", "reconciliation", "churn"]
+    type: Literal["batch", "network", "resilience", "reconciliation", "churn"]
     description: str = ""
     requires_capabilities: list[Capability] = Field(default_factory=list)
     requires_components: list[str] = Field(default_factory=list)
@@ -251,11 +251,20 @@ class Scenario(Strict):
                 continue
             try:
                 if spec.type == "int":
+                    if isinstance(v, bool) or (isinstance(v, float) and not v.is_integer()):
+                        raise ValueError("not an integer")
                     v = int(v)
                 elif spec.type == "float":
+                    if isinstance(v, bool):
+                        raise ValueError("not a number")
                     v = float(v)
-                elif spec.type == "bool" and isinstance(v, str):
-                    v = v.lower() in ("1", "true", "yes")
+                elif spec.type == "bool":
+                    if isinstance(v, str):
+                        if v.lower() not in ("1", "0", "true", "false", "yes", "no"):
+                            raise ValueError("not a boolean")
+                        v = v.lower() in ("1", "true", "yes")
+                    elif not isinstance(v, bool):
+                        raise ValueError("not a boolean")
             except (TypeError, ValueError) as exc:
                 raise ConfigError(f"parameter '{k}' must be {spec.type}, got {v!r}") from exc
             if spec.minimum is not None and isinstance(v, int | float) and v < spec.minimum:
@@ -271,6 +280,66 @@ class Scenario(Strict):
         return params
 
 
+# ---------------------------------------------------------------- traces
+
+
+class TraceColumn(Strict):
+    name: str
+    type: str = "str"
+    unit: str = ""
+    description: str = ""
+
+
+class TraceSource(Strict):
+    """Where the raw trace bytes come from. Exactly one of ``file`` (bundled, relative to the
+    catalog file's directory) or ``url`` (remote, fetched only on explicit request)."""
+
+    file: str | None = None
+    url: str | None = None
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size_bytes: int | None = Field(None, ge=0)
+    compression: Literal["none", "gzip", "tar.gz"] = "none"
+    member: str | None = None  # file inside a tar.gz archive
+    header: bool = True  # first line is a header row
+    columns: list[str] = Field(default_factory=list)  # column names when header is False
+
+    @model_validator(mode="after")
+    def _one(self) -> TraceSource:
+        if bool(self.file) == bool(self.url):
+            raise ValueError("exactly one of 'file' (bundled) or 'url' (remote) is required")
+        if self.compression == "tar.gz" and not self.member:
+            raise ValueError("compression 'tar.gz' needs 'member' (file inside the archive)")
+        if not self.header and not self.columns:
+            raise ValueError("headerless sources must list 'columns'")
+        return self
+
+
+class TraceSpec(Strict):
+    format: str  # adapter name in kuberep.traces.adapters
+    dataset: str  # upstream dataset name
+    version: str  # dataset version / release
+    homepage: str = ""
+    license: str  # SPDX id where one exists
+    license_url: str = ""
+    redistributable: bool = False  # may the raw bytes be bundled in this repository?
+    attribution: str
+    citation: str = ""
+    source: TraceSource
+    excerpt: str = ""  # how a bundled excerpt was derived from the upstream file
+    schema_: list[TraceColumn] = Field(default_factory=list, alias="schema")
+    options: dict[str, Any] = Field(default_factory=dict)  # adapter options (filters, reference units)
+    normalization: dict[str, Any] = Field(default_factory=dict)  # trace-specific normalization defaults
+    assumptions: list[str] = Field(default_factory=list)
+
+
+class Trace(Strict):
+    apiVersion: Literal["kuberep.dev/v1alpha1"] = API_VERSION
+    kind: Literal["Trace"] = "Trace"
+    metadata: Metadata
+    status: Status = Status.EXPERIMENTAL
+    spec: TraceSpec
+
+
 # ---------------------------------------------------------------- experiment
 
 
@@ -278,7 +347,7 @@ class EnvironmentSection(Strict):
     profile: str
     name: str | None = None  # environment name; default = profile name
     backend: Literal["kind", "kwok", "hybrid", "existing"] | None = None  # must match profile if set
-    kubernetes_version: str | None = None
+    kubernetes_version: str | None = Field(None, pattern=r"^v?\d+\.\d+(\.\d+)?$")
 
 
 class SchedulingSection(Strict):
@@ -290,12 +359,13 @@ class WorkloadSection(Strict):
     source: Literal["synthetic", "trace", "file", "none"] = "synthetic"
     scenario: str
     trace: str | None = None
+    file: str | None = None  # BatchWorkload JSON for source: file
     parameters: dict[str, Any] = Field(default_factory=dict)
     seed: int | None = None
 
 
 class ExecutionSection(Strict):
-    timeout: int | None = None
+    timeout: int | None = Field(None, gt=0)
     reset_before_run: bool = True
     smoke: bool = False
     keep_environment: bool = True
@@ -327,6 +397,7 @@ KINDS: dict[str, type[BaseModel]] = {
     "Topology": Topology,
     "Component": Component,
     "Scenario": Scenario,
+    "Trace": Trace,
     "Experiment": Experiment,
 }
 

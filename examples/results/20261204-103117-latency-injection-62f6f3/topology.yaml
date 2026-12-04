@@ -1,0 +1,27 @@
+pools:
+- pool: worker-a
+  kind: real
+  count: 0
+  capacity_per_node:
+    cpu: '8'
+    memory: 32Gi
+    pods: '110'
+  capacity_semantics: 'not enforced: kind nodes report host capacity'
+  labels:
+    kuberep.dev/pool: worker-a
+    kuberep.dev/node-kind: real
+    topology.kubernetes.io/zone: zone-a
+  taints: []
+- pool: worker-b
+  kind: real
+  count: 0
+  capacity_per_node:
+    cpu: '8'
+    memory: 32Gi
+    pods: '110'
+  capacity_semantics: 'not enforced: kind nodes report host capacity'
+  labels:
+    kuberep.dev/pool: worker-b
+    kuberep.dev/node-kind: real
+    topology.kubernetes.io/zone: zone-b
+  taints: []

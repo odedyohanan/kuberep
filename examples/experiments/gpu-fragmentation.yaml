@@ -1,0 +1,26 @@
+# GPU fragmentation on a heterogeneous virtual GPU fleet (no physical GPU required).
+#   kuberep validate examples/experiments/gpu-fragmentation.yaml
+#   kuberep run examples/experiments/gpu-fragmentation.yaml
+apiVersion: kuberep.dev/v1alpha1
+kind: Experiment
+metadata:
+  name: gpu-fragmentation-demo
+environment:
+  profile: gpu-scheduling
+  name: gpu-demo
+topology:
+  parameters:
+    gpu-large.count: 2
+scheduling:
+  stack: default
+workload:
+  source: synthetic
+  scenario: gpu-fragmentation
+  seed: 42
+execution:
+  smoke: true
+  timeout: 600
+  reset_before_run: true
+  keep_environment: true
+artifacts:
+  directory: ./results

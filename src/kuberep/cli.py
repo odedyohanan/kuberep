@@ -83,7 +83,8 @@ def doctor(as_json: JsonOpt = False) -> None:
 
 
 @catalog_app.command("list")
-def catalog_list(kind: Annotated[str, typer.Argument(help="profiles|scenarios|topologies|components|stacks")] = "profiles",
+def catalog_list(kind: Annotated[str, typer.Argument(
+                     help="profiles|scenarios|topologies|components|traces|stacks")] = "profiles",
                  as_json: JsonOpt = False) -> None:
     """List catalog entries with their validation status."""
     from .catalog import Catalog
@@ -95,9 +96,9 @@ def catalog_list(kind: Annotated[str, typer.Argument(help="profiles|scenarios|to
         rows = [{"name": n, "description": s.DESCRIPTION, "components": s.COMPONENTS} for n, s in sorted(STACKS.items())]
     else:
         table = {"profiles": cat.profiles, "scenarios": cat.scenarios, "topologies": cat.topologies,
-                 "components": cat.components}.get(kind)
+                 "components": cat.components, "traces": cat.traces}.get(kind)
         if table is None:
-            raise typer.BadParameter("kind must be profiles|scenarios|topologies|components|stacks")
+            raise typer.BadParameter("kind: profiles|scenarios|topologies|components|traces|stacks")
         rows = [{"name": n, "status": getattr(o, "status", None) and o.status.value,
                  "description": o.metadata.description} for n, o in sorted(table.items())]
     if as_json:
@@ -165,9 +166,24 @@ def validate(path: Path, as_json: JsonOpt = False) -> None:
 
         raise CapabilityError(f"scenario '{sc.metadata.name}' requires {sorted(m.value for m in missing)} "
                               f"not provided by backend '{lab.backend_name}'")
+    if exp.workload.source == "trace" or params.get("trace"):
+        lab._resolve_trace(sc, dict(params), exp.workload.source, exp.workload.trace)
     if exp.scheduling.stack:
-        lab.profile.spec.supported_stacks and exp.scheduling.stack not in lab.profile.spec.supported_stacks and \
+        from .scheduling import get_stack
+
+        get_stack(exp.scheduling.stack)
+        supported = lab.profile.spec.supported_stacks
+        if supported and exp.scheduling.stack not in supported:
             _fail(f"stack '{exp.scheduling.stack}' not supported by profile '{exp.environment.profile}'")
+    from .execution import resolve_collectors
+
+    resolve_collectors(lab, exp.observability.collectors)
+    if sc.spec.type == "batch" and exp.workload.source == "none":
+        _fail("batch scenarios need a workload: source must be synthetic, trace or file")
+    if exp.workload.source == "trace" and not exp.workload.trace:
+        _fail("workload.source 'trace' requires workload.trace")
+    if exp.workload.source == "file" and not exp.workload.file:
+        _fail("workload.source 'file' requires workload.file")
     from .topology import summarize
 
     _out({"ok": True, "experiment": exp.metadata.name, "profile": exp.environment.profile,
@@ -223,6 +239,8 @@ def up(
         lab = Lab(profile, name=name, topology=topo, kubernetes_version=kubernetes_version, persistent=True,
                   kubeconfig=kubeconfig, context=context, allow_existing=allow_existing,
                   allow_component_install=allow_component_install)
+    if stack:
+        lab.check_stack(stack)
     if dry_run:
         from .resources import estimate
 
@@ -383,6 +401,7 @@ def run(
     smoke: Annotated[bool, typer.Option("--smoke", help="use the scenario's small smoke variant")] = False,
     timeout: Annotated[float | None, typer.Option("--timeout")] = None,
     trace: Annotated[str | None, typer.Option("--trace", help="replay a catalog trace as the workload")] = None,
+    reset_first: Annotated[bool, typer.Option("--reset", help="reset experiment state before running")] = False,
     results: Annotated[Path, typer.Option("--results", help="artifact base directory")] = Path("./results"),
     env: EnvOpt = None,
     as_json: JsonOpt = False,
@@ -390,7 +409,12 @@ def run(
     """Run a scenario in an environment, or a complete experiment YAML (creates the env if needed)."""
     from .lab import Lab
 
+    if timeout is not None and timeout <= 0:
+        raise typer.BadParameter("--timeout must be positive")
     if experiment is not None:
+        if scenario or param or smoke:
+            raise typer.BadParameter("--scenario/--param/--smoke cannot be combined with an experiment file; "
+                                     "set them in the experiment YAML")
         from .catalog import load_experiment
 
         exp = load_experiment(experiment)
@@ -407,7 +431,8 @@ def run(
         lab = _lab(env)
         lab.results_dir = results
         result = lab.run(scenario, seed=seed, parameters=_params(param), smoke=smoke, timeout=timeout,
-                         workload_source="trace" if trace else "synthetic", trace=trace)
+                         workload_source="trace" if trace else "synthetic", trace=trace,
+                         reset_before_run=reset_first)
     _out(result.summary_dict() if as_json else result.summary(), as_json)
     if not result.ok:
         raise typer.Exit(1)
@@ -469,7 +494,10 @@ def _load_cli_extensions() -> None:
 
     for m in pkgutil.iter_modules(kuberep.__path__):
         if m.name.startswith("cli_"):
-            importlib.import_module(f"kuberep.{m.name}").register(app)
+            try:
+                importlib.import_module(f"kuberep.{m.name}").register(app)
+            except Exception as exc:  # noqa: BLE001 - one broken feature must not disable `down`/`doctor`
+                print(f"warning: CLI extension {m.name} failed to load: {exc}", file=sys.stderr)
 
 
 _load_cli_extensions()
@@ -479,16 +507,23 @@ def main() -> None:
     try:
         app()
     except KubeREPError as exc:
+        if "--json" in sys.argv:
+            typer.echo(json.dumps({"ok": False, "error": str(exc), "type": type(exc).__name__,
+                                   "hint": getattr(exc, "hint", None)}))
         typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
         sys.exit(exc.exit_code)
     except KeyboardInterrupt:
         typer.secho("interrupted", fg=typer.colors.RED, err=True)
         sys.exit(130)
-    except Exception as exc:  # noqa: BLE001 - no raw tracebacks for users; -v keeps them in the log
-        logging.getLogger("kuberep.cli").debug("unexpected error", exc_info=True)
-        typer.secho(f"error: unexpected {type(exc).__name__}: {str(exc)[:500]}", fg=typer.colors.RED, err=True)
-        typer.secho("  hint: is the environment running? (`kuberep status --all`); rerun with -v for details",
-                    err=True)
+    except Exception as exc:  # noqa: BLE001 - no raw tracebacks for users; -v shows them via logging
+        logging.getLogger("kuberep").debug("unhandled error", exc_info=True)
+        hint = ""
+        name = type(exc).__name__
+        if "MaxRetryError" in name or "NewConnectionError" in name or "ConnectionRefused" in str(exc):
+            hint = "\n  hint: the environment's API server is not reachable - is it stopped? (`kuberep start`)"
+        elif name == "ApiException":
+            hint = "\n  hint: the Kubernetes API rejected the request; re-run with -v for details"
+        typer.secho(f"error: {name}: {str(exc)[:500]}{hint}", fg=typer.colors.RED, err=True)
         sys.exit(1)
 
 

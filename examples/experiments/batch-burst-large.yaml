@@ -1,0 +1,16 @@
+# A seeded batch burst against 50 virtual nodes on a standalone KWOK control plane.
+#   kuberep run examples/experiments/batch-burst-large.yaml
+apiVersion: kuberep.dev/v1alpha1
+kind: Experiment
+metadata:
+  name: batch-burst-large
+environment:
+  profile: scheduler-large-scale
+workload:
+  source: synthetic
+  scenario: batch-burst
+  seed: 7
+execution:
+  timeout: 900
+artifacts:
+  directory: ./results

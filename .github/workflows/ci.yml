@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      integration:
+        description: "Run infrastructure integration tests (creates kind/KWOK clusters)"
+        type: boolean
+        default: false
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv -p 3.11 && uv pip install -e '.[dev]'
+      - name: ruff
+        run: .venv/bin/ruff check src tests
+      - name: catalog validation
+        run: .venv/bin/kuberep catalog validate
+
+  unit:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-14]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv -p ${{ matrix.python }} && uv pip install -e '.[dev]'
+      - name: unit + contract tests (no clusters)
+        run: .venv/bin/pytest -q
+
+  integration:
+    # Expensive: only on demand. Equivalent local command: `pytest -m integration`.
+    if: github.event_name == 'workflow_dispatch' && inputs.integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: install kind, kwokctl, helm
+        run: |
+          curl -fsSLo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 && chmod +x /usr/local/bin/kind
+          curl -fsSLo /usr/local/bin/kwokctl https://github.com/kubernetes-sigs/kwok/releases/download/v0.8.0/kwokctl-linux-amd64 && chmod +x /usr/local/bin/kwokctl
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      - run: uv venv -p 3.11 && uv pip install -e '.[dev]'
+      - run: .venv/bin/kuberep doctor
+      - run: .venv/bin/pytest -q -m integration -x

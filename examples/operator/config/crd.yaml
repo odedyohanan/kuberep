@@ -1,0 +1,40 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: greetings.demo.kuberep.dev
+spec:
+  group: demo.kuberep.dev
+  scope: Namespaced
+  names:
+    kind: Greeting
+    listKind: GreetingList
+    plural: greetings
+    singular: greeting
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Ready, type: boolean, jsonPath: .status.ready}
+        - {name: Message, type: string, jsonPath: .status.message}
+        - {name: Error, type: string, jsonPath: .status.error, priority: 1}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, description: "Who to greet (validated by the controller, not the schema)."}
+                greeting: {type: string, default: Hello}
+            status:
+              type: object
+              properties:
+                ready: {type: boolean}
+                observedGeneration: {type: integer, format: int64}
+                configMap: {type: string}
+                message: {type: string}
+                error: {type: string}

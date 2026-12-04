@@ -23,6 +23,7 @@ from ..config import (
     Topology,
     TopologyRef,
     TopologySpec,
+    Trace,
     apply_topology_parameters,
     deep_merge,
     parse,
@@ -30,7 +31,8 @@ from ..config import (
 from ..errors import CatalogError, ConfigError
 
 BUILTIN = Path(__file__).parent
-SUBDIRS = {"Profile": "profiles", "Topology": "topologies", "Component": "components", "Scenario": "scenarios"}
+SUBDIRS = {"Profile": "profiles", "Topology": "topologies", "Component": "components", "Scenario": "scenarios",
+           "Trace": "traces"}
 
 
 def load_yaml(path: Path) -> list[dict[str, Any]]:
@@ -47,7 +49,10 @@ class Catalog:
     topologies: dict[str, Topology] = field(default_factory=dict)
     components: dict[str, Component] = field(default_factory=dict)
     scenarios: dict[str, Scenario] = field(default_factory=dict)
-    sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> file
+    traces: dict[str, Trace] = field(default_factory=dict)
+    trace_dirs: dict[str, Path] = field(default_factory=dict)  # trace name -> dir of its YAML (bundled files)
+    sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> relative file (for display)
+    paths: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> absolute path (checksums only)
 
     @classmethod
     def load(cls, extra_dirs: list[Path] | None = None) -> Catalog:
@@ -63,6 +68,9 @@ class Catalog:
                     for doc in load_yaml(f):
                         obj = parse(doc, f"{sub}/{f.name}", expect=kind)
                         cat._add(obj, f"{sub}/{f.name}")
+                        cat.paths[f"{obj.kind}/{obj.metadata.name}"] = str(f)
+                        if kind == "Trace":
+                            cat.trace_dirs[obj.metadata.name] = f.parent
         return cat
 
     def _add(self, obj: Any, src: str) -> None:
@@ -71,6 +79,7 @@ class Catalog:
             "Topology": self.topologies,
             "Component": self.components,
             "Scenario": self.scenarios,
+            "Trace": self.traces,
         }[obj.kind]
         table[obj.metadata.name] = obj
         self.sources[f"{obj.kind}/{obj.metadata.name}"] = src
@@ -95,6 +104,9 @@ class Catalog:
 
     def scenario(self, name: str) -> Scenario:
         return self._get(self.scenarios, "scenario", name)
+
+    def trace(self, name: str) -> Trace:
+        return self._get(self.traces, "trace", name)
 
     # ----------------------------------------------------------- resolution
 
@@ -159,6 +171,10 @@ class Catalog:
             for st in p.spec.supported_stacks + ([p.spec.scheduling_stack] if p.spec.scheduling_stack else []):
                 if st not in STACKS:
                     problems.append(f"profile {n}: unknown scheduling stack '{st}'")
+            from ..observe.collectors import validate_collectors
+
+            for col in validate_collectors(p.spec.collectors or []):
+                problems.append(f"profile {n}: unknown collector '{col}'")
             if p.spec.backend == "kind" and topo.virtual_pools:
                 problems.append(f"profile {n}: backend 'kind' cannot host virtual pools (use 'hybrid')")
             if p.spec.backend == "kwok" and topo.real_pools:
@@ -167,6 +183,9 @@ class Catalog:
             for dep in c.spec.depends_on + c.spec.conflicts:
                 if dep not in self.components:
                     problems.append(f"component {c.metadata.name}: unknown reference '{dep}'")
+        from ..traces import validate_traces
+
+        problems += validate_traces(self)
         return problems
 
 
