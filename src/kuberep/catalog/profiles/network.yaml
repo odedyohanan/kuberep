@@ -11,7 +11,7 @@ spec:
   optional_components: [chaos-mesh]
   scenarios: [client-server, microservice-chain, microservice-fanout, cross-node, latency-injection]
   workload_sources: [synthetic]
-  collectors: [kubernetes-events, fortio]
+  collectors: [kubernetes-events]  # fortio results are always collected by the runner
   reset_strategy: namespace
   validation_evidence: docs/engineering/evidence/agent-f-network.md
   resources: {single-node-variant-memory: "610Mi idle (990Mi with chaos-mesh)", three-node-dev: "not measured (VM inotify limit, see evidence)"}
@@ -32,7 +32,7 @@ spec:
   topology: {profile: three-node-dev}
   scenarios: [pod-kill-recovery, service-outage-recovery]
   workload_sources: [synthetic]
-  collectors: [kubernetes-events, fortio, fortio-access-log]
+  collectors: [kubernetes-events]  # fortio results and access log are always collected by the runner
   reset_strategy: namespace
   validation_evidence: docs/engineering/evidence/agent-f-network.md
   resources: {single-node-variant-memory: "610Mi idle", three-node-dev: "not measured (VM inotify limit, see evidence)"}

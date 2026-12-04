@@ -16,7 +16,7 @@ spec:
   topology: {profile: single-node-dev}
   scenarios: [controller-reconciliation, controller-restart-recovery]
   workload_sources: [none]
-  collectors: [kubernetes-events, controller-logs]
+  collectors: [kubernetes-events]  # controller logs are always collected by the reconciliation runner
   resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
   reset_strategy: namespace
   limitations:
@@ -38,7 +38,7 @@ spec:
   topology: {profile: single-node-dev}
   scenarios: [controller-reconciliation, controller-restart-recovery]
   workload_sources: [none]
-  collectors: [kubernetes-events, controller-logs]
+  collectors: [kubernetes-events]  # controller logs are always collected by the reconciliation runner
   resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
   reset_strategy: namespace
   limitations:
