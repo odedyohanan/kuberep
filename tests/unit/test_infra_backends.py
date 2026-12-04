@@ -145,3 +145,23 @@ def test_cli_destructive_commands_need_explicit_env(isolated_home: Path) -> None
         assert "--env" in proc.stderr
 
 
+
+
+def test_kwok_same_name_from_other_home_is_seen_and_never_destroyed(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA-003: container names are host-global, kwokctl's cluster list is per KUBEREP_HOME."""
+    from types import SimpleNamespace
+
+    from kuberep.backends import kwok as kwok_mod
+
+    st = EnvState(name="twin", profile="p", backend="kwok", cluster_name="kuberep-twin", kubeconfig="kc")
+    b = KwokBackend(st, TopologySpec(pools=[]))
+    removed: list[list[str]] = []
+    monkeypatch.setattr(kwok_mod.tools, "run", lambda *a, **k: SimpleNamespace(stdout="", returncode=0))
+    monkeypatch.setattr(kwok_mod.docker, "containers", lambda label: ["kwok-kuberep-twin-etcd"])
+    monkeypatch.setattr(kwok_mod.docker, "remove_containers", lambda names: removed.append(names))
+    assert b.exists()  # visible although this home's kwokctl does not know it
+    with pytest.raises(SafetyError, match="not created from this KUBEREP_HOME"):
+        b.destroy()
+    assert removed == []
