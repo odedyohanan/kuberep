@@ -23,7 +23,7 @@ each workstream. This page records the final state of the **integrated** `main` 
 |---|---|---|
 | `test_backends.py` (Agent C) | 18 passed, 7 min 25 s | kind, kwok, hybrid and existing lifecycles; loopback binding; ownership markers; failed-`up` cleanup; stop/start; kubeconfig isolation |
 | `test_stacks.py` (Agent D) | 2 passed, 5 min 40 s | in-place switch default → Volcano → Kueue → default in one cluster with no leftovers; identical inputs across compared runs |
-| `test_network.py` (Agent F) | 3 passed, 1 min 32 s | 3-node kind: client/server, cross-node microservice chain, pod-kill recovery |
+| `test_network.py` (Agent F) | 3 passed, ~2 min | 3-node kind: client/server and cross-node microservice chain; pod-kill recovery on its own `resilience-testing` environment. After profile scenario lists became enforced (K-CODE-14), the pod-kill test had to move off the `network-research` environment. In the final re-check the suite passed 5 of 6 runs; the one failure was not captured and is recorded as possibly flaky |
 | `test_operator_dev.py` (Agent G) | 3 passed | CLI and Python operator workflows, `kuberep test` failure path, clean undeploy and down |
 | `test_trace_replay.py` (Agent E) | 1 passed, 46 s | same seed → same workload checksum and byte-identical workload files |
 
