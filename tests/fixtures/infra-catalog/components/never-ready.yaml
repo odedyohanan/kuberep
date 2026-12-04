@@ -1,0 +1,13 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Component
+metadata:
+  name: infra-never-ready
+  description: Test-only component that installs nothing and waits for a deployment that never exists.
+spec:
+  upstream: none (test fixture)
+  version: "0"
+  namespace: default
+  install: {type: builtin}
+  readiness:
+    deployments: [kuberep-test-does-not-exist]
+    timeout: 10
