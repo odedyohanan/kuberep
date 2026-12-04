@@ -1,0 +1,66 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Component
+metadata:
+  name: volcano
+  description: >-
+    Volcano batch system: volcano-scheduler (gang scheduling, queues, DRF/proportion), Volcano Job
+    controller and admission webhooks. Installed from the upstream Helm chart, pinned.
+status: experimental
+spec:
+  upstream: https://github.com/volcano-sh/volcano
+  version: v1.16.1
+  license: Apache-2.0
+  namespace: volcano-system
+  install:
+    type: helm
+    repo: https://volcano-sh.github.io/helm-charts
+    chart: volcano
+    version: 1.16.1
+    release: volcano
+    timeout: 600
+    values:
+      basic:
+        # upstream default is "Always"; IfNotPresent keeps re-installs (stack switching) offline-friendly
+        image_pull_policy: IfNotPresent
+      custom:
+        metrics_enable: false
+        leader_elect_enable: false
+  images:
+    - docker.io/volcanosh/vc-scheduler:v1.16.1
+    - docker.io/volcanosh/vc-controller-manager:v1.16.1
+    - docker.io/volcanosh/vc-webhook-manager:v1.16.1
+  requires_capabilities: [control-plane, real-containers]
+  conflicts: []
+  readiness:
+    crds:
+      - jobs.batch.volcano.sh
+      - podgroups.scheduling.volcano.sh
+      - queues.scheduling.volcano.sh
+    deployments: [volcano-admission, volcano-controllers, volcano-scheduler]
+    webhooks: [volcano-admission-service]
+    timeout: 420
+  # Submits a 2-pod gang Volcano Job (minAvailable=2) and waits until volcano-scheduler binds both
+  # pods; readiness alone is not enough (upstream issue #6306: the scheduler may report Ready before
+  # its first scheduling cycle).
+  functional_check: volcano-gang-job
+  uninstall:
+    webhook_configurations:
+      - mutating:volcano-admission-service-pods-mutate
+      - mutating:volcano-admission-service-queues-mutate
+      - mutating:volcano-admission-service-podgroups-mutate
+      - mutating:volcano-admission-service-jobs-mutate
+      - validating:volcano-admission-service-jobs-validate
+      - validating:volcano-admission-service-jobflows-validate
+      - validating:volcano-admission-service-pods-validate
+      - validating:volcano-admission-service-queues-validate
+      - validating:volcano-admission-service-namespacequeues-validate
+      - validating:volcano-admission-service-podgroups-validate
+      - validating:volcano-admission-service-hypernodes-validate
+      - validating:volcano-admission-service-cronjobs-validate
+    crd_groups: [volcano.sh]  # CRDs carry helm.sh/resource-policy=keep, so helm uninstall leaves them
+    namespaces: [volcano-system, volcano-monitoring]
+  platforms_validated: [darwin-arm64-docker-kind-v0.33.0-k8s-v1.37.0]
+  limitations:
+    - Kubernetes 1.37 is not in Volcano's published support matrix (HEAD lists 1.24-1.36).
+    - Pod placement is by volcano-scheduler only for pods with schedulerName=volcano; other pods keep using kube-scheduler.
+    - The enqueue (job-level admission) decision has no API timestamp, so admission wait is not reported.

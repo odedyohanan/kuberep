@@ -1,0 +1,629 @@
+stack_objects: []
+workload_objects:
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0000
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0000
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0000
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 19000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 19000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - &id001
+          key: kwok.x-k8s.io/node
+          operator: Exists
+          effect: NoSchedule
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0001
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0001
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0001
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 10000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 10000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0002
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0002
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0002
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 20000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 20000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0003
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0003
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0003
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 25000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 25000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0004
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0004
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0004
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 13000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 13000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0005
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0005
+      kuberep.dev/class: wide
+  spec:
+    parallelism: 8
+    completions: 8
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0005
+          kuberep.dev/class: wide
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 30000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 30000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0006
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0006
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0006
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 16000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 16000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0007
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0007
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0007
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 15000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 15000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0008
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0008
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0008
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 16000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 16000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0009
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0009
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0009
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 18000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 18000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0010
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0010
+      kuberep.dev/class: wide
+  spec:
+    parallelism: 8
+    completions: 8
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0010
+          kuberep.dev/class: wide
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 32000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 32000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0011
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0011
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0011
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 14000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 14000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0012
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0012
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0012
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 26000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 26000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0013
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0013
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0013
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 17000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 17000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0014
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0014
+      kuberep.dev/class: single
+  spec:
+    parallelism: 1
+    completions: 1
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0014
+          kuberep.dev/class: single
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 13000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 13000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
+- apiVersion: batch/v1
+  kind: Job
+  metadata:
+    name: job-0015
+    namespace: kuberep-workloads
+    labels:
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+      kuberep.dev/job: job-0015
+      kuberep.dev/class: medium
+  spec:
+    parallelism: 4
+    completions: 4
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          kuberep.dev/owned-by: kuberep
+          kuberep.dev/run: 20261204-101327-mixed-job-sizes-default-9267fa
+          kuberep.dev/job: job-0015
+          kuberep.dev/class: medium
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: 17000ms
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: 17000ms
+      spec:
+        restartPolicy: Never
+        schedulerName: default-scheduler
+        terminationGracePeriodSeconds: 0
+        containers:
+        - name: work
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: '2'
+              memory: 4Gi
+        tolerations:
+        - *id001
+        nodeSelector:
+          kuberep.dev/node-kind: virtual
