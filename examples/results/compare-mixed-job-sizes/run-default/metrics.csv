@@ -1,0 +1,34 @@
+metric,value,unit,provenance,source
+jobs_submitted,16,,measured,kuberep
+jobs_started,16,,measured,pod watch
+jobs_completed,16,,simulated,KWOK pod-complete stage
+jobs_pending_at_end,0,,measured,pod watch
+partial_placements_at_end,0,,measured,pod watch
+queue_wait_s.count,16,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.min,0.0062,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.p50,26.6784,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.p95,100.7048,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.p99,100.7048,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.max,100.7048,s,measured,client watch (submit -> last pod bound)
+queue_wait_s.mean,42.4647,s,measured,client watch (submit -> last pod bound)
+pod_scheduling_latency_s.count,51,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.min,0.0006,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.p50,44.6075,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.p95,97.5484,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.p99,100.684,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.max,100.684,s,measured,client watch (pod created -> bound)
+pod_scheduling_latency_s.mean,42.9328,s,measured,client watch (pod created -> bound)
+admission_wait_s,,s,unavailable,
+job_completion_s.count,16,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.min,16.033,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.p50,64.0242,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.p95,123.252,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.p99,123.252,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.max,123.252,s,simulated,KWOK stage delay (declared duration)
+job_completion_s.mean,67.3555,s,simulated,KWOK stage delay (declared duration)
+placement_span_s,109.9581,s,measured,client watch
+makespan_s,132.5054,s,simulated,pod watch
+placement_by_pool,"{""batch"": 51}",pods,measured,pod.spec.nodeName
+nodes_used,4,nodes,measured,pod.spec.nodeName
+gpu_allocation_ratio,,,unavailable,
+kubernetes_events,208,events,measured,events.k8s.io/v1

@@ -1,0 +1,183 @@
+{
+  "switch_strategy": "in-place",
+  "inputs_comparable": true,
+  "input_problems": [],
+  "runs": [
+    {
+      "stack": "default",
+      "id": "20261204-101327-mixed-job-sizes-default-9267fa",
+      "status": "succeeded",
+      "directory": "results/20261204-101327-mixed-job-sizes-default-9267fa"
+    },
+    {
+      "stack": "volcano",
+      "id": "20261204-101605-mixed-job-sizes-volcano-827863",
+      "status": "succeeded",
+      "directory": "results/20261204-101605-mixed-job-sizes-volcano-827863"
+    },
+    {
+      "stack": "kueue",
+      "id": "20261204-101929-mixed-job-sizes-kueue-0c19eb",
+      "status": "succeeded",
+      "directory": "results/20261204-101929-mixed-job-sizes-kueue-0c19eb"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "jobs_submitted",
+      "default": 16,
+      "volcano": 16,
+      "kueue": 16,
+      "provenance": "measured"
+    },
+    {
+      "metric": "jobs_started",
+      "default": 16,
+      "volcano": 16,
+      "kueue": 16,
+      "provenance": "measured"
+    },
+    {
+      "metric": "jobs_completed",
+      "default": 16,
+      "volcano": 16,
+      "kueue": 16,
+      "provenance": "simulated"
+    },
+    {
+      "metric": "jobs_pending_at_end",
+      "default": 0,
+      "volcano": 0,
+      "kueue": 0,
+      "provenance": "measured"
+    },
+    {
+      "metric": "partial_placements_at_end",
+      "default": 0,
+      "volcano": 0,
+      "kueue": 0,
+      "provenance": "measured"
+    },
+    {
+      "metric": "queue_wait_s",
+      "default": {
+        "p50": 26.6784,
+        "p95": 100.7048,
+        "max": 100.7048,
+        "n": 16
+      },
+      "volcano": {
+        "p50": 17.6426,
+        "p95": 112.9613,
+        "max": 112.9613,
+        "n": 16
+      },
+      "kueue": {
+        "p50": 13.454,
+        "p95": 102.9901,
+        "max": 102.9901,
+        "n": 16
+      },
+      "provenance": "measured"
+    },
+    {
+      "metric": "admission_wait_s",
+      "default": null,
+      "volcano": null,
+      "kueue": {
+        "p50": 0.0192,
+        "p95": 102.9151,
+        "max": 102.9151,
+        "n": 16
+      },
+      "provenance": "measured,unavailable"
+    },
+    {
+      "metric": "pod_scheduling_latency_s",
+      "default": {
+        "p50": 44.6075,
+        "p95": 97.5484,
+        "max": 100.684,
+        "n": 51
+      },
+      "volcano": {
+        "p50": 1.029,
+        "p95": 79.0763,
+        "max": 79.0785,
+        "n": 51
+      },
+      "kueue": {
+        "p50": 0.0052,
+        "p95": 10.1858,
+        "max": 15.3198,
+        "n": 51
+      },
+      "provenance": "measured"
+    },
+    {
+      "metric": "placement_span_s",
+      "default": 109.9581,
+      "volcano": 119.9731,
+      "kueue": 109.9972,
+      "provenance": "measured"
+    },
+    {
+      "metric": "makespan_s",
+      "default": 132.5054,
+      "volcano": 160.1143,
+      "kueue": 149.3362,
+      "provenance": "simulated"
+    },
+    {
+      "metric": "nodes_used",
+      "default": 4,
+      "volcano": 4,
+      "kueue": 4,
+      "provenance": "measured"
+    },
+    {
+      "metric": "gpu_allocation_ratio_peak",
+      "default": null,
+      "volcano": null,
+      "kueue": null,
+      "provenance": ""
+    },
+    {
+      "metric": "gpu_fragmentation_at_peak",
+      "default": null,
+      "volcano": null,
+      "kueue": null,
+      "provenance": ""
+    },
+    {
+      "metric": "gpu_stranded_at_peak",
+      "default": null,
+      "volcano": null,
+      "kueue": null,
+      "provenance": ""
+    }
+  ],
+  "stack_semantics": {
+    "default": [
+      "No gang scheduling: pods of a multi-pod job are scheduled independently (partial placement possible).",
+      "No queueing: every job is created immediately at its arrival time; pending pods wait in the scheduler's internal queue.",
+      "Admission time is not applicable; queue wait == pod scheduling wait."
+    ],
+    "volcano": [
+      "Gang scheduling: a job's pods are bound only when minAvailable of them fit at once (minAvailable = canonical min_available; 1 when the input has no gang requirement).",
+      "Queueing: jobs wait as PodGroups (Pending -> Inqueue) in a Volcano Queue; the enqueue action is a job-level resource gate, but it exposes no timestamp, so admission_wait is reported unavailable.",
+      "Pods are created by the Volcano Job controller and bound by volcano-scheduler in periodic sessions (schedule period 1 s), not by kube-scheduler's per-pod loop.",
+      "Priority comes from the PriorityClass on the job/pod group; within-queue order uses Volcano's priority + gang + DRF plugins, not kube-scheduler's queue sort.",
+      "No preemption: the installed scheduler config runs enqueue/allocate/backfill only (no preempt/reclaim action), so high-priority jobs wait instead of evicting; the default/Kueue stacks' 'replace disrupted pods' policy therefore never triggers here."
+    ],
+    "kueue": [
+      "Admission, not scheduling: Kueue admits a whole job when ClusterQueue quota (sum of the virtual pools' advertised capacity, per ResourceFlavor) is available; kube-scheduler then binds the pods.",
+      "Quota is all-or-nothing per job, but this is NOT gang scheduling: admitted pods may still be placed partially if no node fits (waitForPodsReady is disabled, upstream default).",
+      "Flavors: one ResourceFlavor per virtual pool; Kueue picks the first flavor with free quota and pins the job's pods to that pool via nodeSelector, so all pods of a job land in one pool.",
+      "Quota is aggregate per pool (advertised capacity minus DaemonSet requests on those nodes): it ignores per-node fragmentation, so an admitted job can still have pods Pending until nodes free up.",
+      "Jobs are created suspended; the job controller creates pods only after admission, so queue wait includes admission wait. Admission time = first client-side observation of the Workload's Admitted condition (falls back to its 1 s-resolution lastTransitionTime).",
+      "Pending demand: a job waiting for admission is a suspended Job with NO pods, so pod-level pending counts (unschedulable reasons, stranded GPUs vs pending pods) see zero demand from it; use the per-job pending/admission metrics for cross-stack comparisons.",
+      "Priority: Workload priority comes from the pod PriorityClass and orders the queue; preemption is disabled (ClusterQueue default withinClusterQueue: Never). Like the default stack, pods disrupted by kube-scheduler preemption (DisruptionTarget) are replaced, not counted as Job failures."
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "components": {
+    "volcano": {
+      "images": [
+        "docker.io/volcanosh/vc-scheduler:v1.16.1",
+        "docker.io/volcanosh/vc-controller-manager:v1.16.1",
+        "docker.io/volcanosh/vc-webhook-manager:v1.16.1"
+      ],
+      "install": {
+        "chart": "volcano",
+        "release": "volcano",
+        "repo": "https://volcano-sh.github.io/helm-charts",
+        "type": "helm",
+        "values": {
+          "basic": {
+            "image_pull_policy": "IfNotPresent"
+          },
+          "custom": {
+            "leader_elect_enable": false,
+            "metrics_enable": false
+          }
+        },
+        "version": "1.16.1"
+      },
+      "upstream": "https://github.com/volcano-sh/volcano",
+      "version": "v1.16.1"
+    }
+  },
+  "kuberep": "0.1.0"
+}

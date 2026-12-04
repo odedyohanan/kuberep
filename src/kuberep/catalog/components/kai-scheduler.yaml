@@ -1,0 +1,52 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Component
+metadata:
+  name: kai-scheduler
+  description: >-
+    NVIDIA KAI Scheduler (optional, GPU-oriented): operator, kai-scheduler, binder, pod-grouper,
+    queue controller and admission webhooks. Installed from the pinned upstream OCI Helm chart.
+status: experimental
+spec:
+  upstream: https://github.com/kai-scheduler/KAI-Scheduler
+  version: v0.19.1
+  license: Apache-2.0
+  namespace: kai-scheduler
+  install:
+    type: helm
+    chart: oci://ghcr.io/kai-scheduler/kai-scheduler/kai-scheduler
+    version: 0.19.1
+    release: kai-scheduler
+    timeout: 600
+    values: {}
+  images:
+    - ghcr.io/kai-scheduler/kai-scheduler/operator:v0.19.1
+    - ghcr.io/kai-scheduler/kai-scheduler/scheduler:v0.19.1
+    - ghcr.io/kai-scheduler/kai-scheduler/binder:v0.19.1
+    - ghcr.io/kai-scheduler/kai-scheduler/podgrouper:v0.19.1
+    - ghcr.io/kai-scheduler/kai-scheduler/admission:v0.19.1
+  requires_capabilities: [control-plane, real-containers]
+  readiness:
+    crds: [queues.scheduling.run.ai, podgroups.scheduling.run.ai]
+    # the chart deploys only the operator; the operator then creates the other deployments
+    deployments: [kai-operator, admission, binder, kai-scheduler-default, pod-grouper, podgroup-controller,
+                  queue-controller]
+    webhooks: [admission]
+    timeout: 420
+  # Submits a 2-pod batch/v1 Job (schedulerName kai-scheduler, queue default-queue; 1 GPU per pod when the
+  # cluster advertises nvidia.com/gpu) and waits until both pods are bound.
+  functional_check: kai-gpu-job
+  uninstall:
+    # the pod webhook is failurePolicy=Fail for every namespace except kube-system/kai-scheduler: remove first
+    webhook_configurations:
+      - mutating:mutating-kai-admission
+      - validating:validating-kai-admission
+      - validating:kai-podgroup-validation-v2alpha2
+      - validating:kai-queue-validation-v2
+    crd_groups: [scheduling.run.ai, kai.scheduler]
+    # helm keeps kai-resource-reservation, the default queues and the SchedulingShard (resource policy keep)
+    namespaces: [kai-scheduler, kai-resource-reservation]
+  platforms_validated: [darwin-arm64-docker-kind-v0.33.0-k8s-v1.37.0]
+  limitations:
+    - Optional integration; only the batch/v1 Job path with KAI's pre-created default-queue is used.
+    - On KWOK nodes GPUs are static extended resources; no fake-gpu-operator, no GPU sharing/fractions.
+    - Installs its own PriorityClasses (train, build, build-preemptible, inference); removed on uninstall.
