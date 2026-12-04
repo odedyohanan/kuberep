@@ -7,6 +7,7 @@ Trace, Experiment. JSON Schema for each kind is exported by ``kuberep schema KIN
 from __future__ import annotations
 
 import copy
+import re
 from enum import Enum
 from typing import Any, Literal
 
@@ -48,10 +49,34 @@ class Metadata(Strict):
     labels: dict[str, str] = Field(default_factory=dict)
 
 
+# Kubernetes qualified names (label/taint/resource keys) and label values. Validated so catalog or
+# experiment input can never be interpreted as a command-line flag (e.g. a label key "--kubeconfig").
+_QNAME = re.compile(r"^([a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$")
+_LVALUE = re.compile(r"^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$")
+
+
+def _check_key(k: str, what: str) -> str:
+    if not _QNAME.match(k):
+        raise ValueError(f"invalid {what} '{k}' (must be a Kubernetes qualified name)")
+    return k
+
+
+def _check_value(v: str, what: str) -> str:
+    if not _LVALUE.match(v):
+        raise ValueError(f"invalid {what} '{v}' (must be a Kubernetes label value)")
+    return v
+
+
 class Taint(Strict):
     key: str
     value: str = ""
     effect: Literal["NoSchedule", "PreferNoSchedule", "NoExecute"] = "NoSchedule"
+
+    @model_validator(mode="after")
+    def _safe(self) -> Taint:
+        _check_key(self.key, "taint key")
+        _check_value(self.value, "taint value")
+        return self
 
 
 class NodePool(Strict):
@@ -74,6 +99,19 @@ class NodePool(Strict):
     labels: dict[str, str] = Field(default_factory=dict)
     taints: list[Taint] = Field(default_factory=list)
     extended_resources: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _safe_labels(self) -> NodePool:
+        for k, v in self.labels.items():
+            _check_key(k, "label key")
+            _check_value(v, "label value")
+        for k in self.extended_resources:
+            _check_key(k, "extended resource")
+        _check_key(self.gpu_resource, "gpu_resource")
+        for v, what in ((self.zone, "zone"), (self.gpu_model, "gpu_model")):
+            if v is not None:
+                _check_value(v, what)
+        return self
 
     @field_validator("name")
     @classmethod
