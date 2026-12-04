@@ -335,6 +335,6 @@ def _write_context(lab: Lab, art: ArtifactWriter, scenario: str) -> None:
         "kwok_vendored_stages_sha256": kwok_stage_checksums() if lab.backend_name in ("kwok", "hybrid") else {},
         "catalog_entries": {k: {"source": v, "sha256": _sha256_file(Path(paths[k])) if k in paths else None}
                             for k, v in catalog_entries.items()},
-        "deployed_components": lab.state.deployed,
+        "deployed": lab.state.deployed,
     })
     art.yaml("topology.yaml", {"pools": summarize(lab.topology)})
