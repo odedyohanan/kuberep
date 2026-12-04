@@ -1,0 +1,53 @@
+# Controller / operator scenarios. Both use the `reconciliation` runner, which executes a declarative
+# ReconciliationTest (see examples/operator/test/reconciliation.yaml and docs/profiles/operator-dev.md)
+# against a component deployed with `kuberep deploy`.
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: controller-reconciliation
+  description: Create, modify, self-heal, induced failure + recovery, controller restart and deletion of a custom resource.
+status: experimental
+spec:
+  type: reconciliation
+  requires_capabilities: [real-containers, control-plane]
+  parameters:
+    component: {type: str, default: null, description: "deployed component to test (default: the only one)"}
+    suite: {type: str, default: default, description: "suite of the ReconciliationTest to execute"}
+    definition: {type: dict, default: null, description: "inline ReconciliationTest (overrides the component's)"}
+    definition_file: {type: str, default: null, description: "path to a ReconciliationTest YAML"}
+    poll_interval_s: {type: float, default: 0.01, minimum: 0.005, maximum: 5}
+    step_timeout_s: {type: float, default: 60, minimum: 1}
+  expected_observations:
+    - dependent objects reach the declared state after every change of the object under test
+    - deleted or tampered dependents are restored; deleted objects' dependents are garbage-collected
+    - an invalid spec is reported in status without crashing the controller
+    - after a controller restart the state stays converged and new changes are reconciled
+  completion: every step of the suite reached its expectations (first failing step fails the run)
+  timeout: 600
+  metrics: [reconcile_latency_s, update_convergence_s, self_heal_s, error_report_latency_s, garbage_collection_s,
+            controller_recovery_s, reconcile_count, reconcile_error_count, controller_reconcile_duration_s]
+  cleanup: delete the object under test and run-labelled objects; restore controller replicas if a step scaled it down
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Scenario
+metadata:
+  name: controller-restart-recovery
+  description: Controller restart and stop/start while the desired state changes; measures recovery and catch-up.
+status: experimental
+spec:
+  type: reconciliation
+  requires_capabilities: [real-containers, control-plane]
+  parameters:
+    component: {type: str, default: null, description: "deployed component to test (default: the only one)"}
+    suite: {type: str, default: restart-recovery, description: "suite of the ReconciliationTest to execute"}
+    definition: {type: dict, default: null, description: "inline ReconciliationTest (overrides the component's)"}
+    definition_file: {type: str, default: null, description: "path to a ReconciliationTest YAML"}
+    poll_interval_s: {type: float, default: 0.01, minimum: 0.005, maximum: 5}
+    step_timeout_s: {type: float, default: 90, minimum: 1}
+  expected_observations:
+    - a restarted controller becomes ready and reconciles subsequent changes
+    - changes made while no controller runs are applied once it is started again (level-triggered)
+  completion: every step of the suite reached its expectations
+  timeout: 600
+  metrics: [controller_recovery_s, catch_up_convergence_s, update_convergence_s, reconcile_count]
+  cleanup: delete the object under test and run-labelled objects; restore controller replicas

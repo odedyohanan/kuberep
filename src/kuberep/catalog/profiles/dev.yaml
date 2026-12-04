@@ -1,0 +1,46 @@
+# Developer profiles. operator-dev and controller-dev deliberately share the same infrastructure
+# (single-node kind cluster, `kuberep deploy` workflow, `reconciliation` scenario runner); they differ
+# only in intended use and the scenarios they advertise. No local registry: `kind load docker-image`
+# puts images straight into the node (see docs/profiles/operator-dev.md for the decision).
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: operator-dev
+  description: Real single-node kind cluster for building, deploying and testing Kubernetes operators (CRD + controller).
+status: experimental
+spec:
+  backend: kind
+  intended_use: >-
+    Inner loop for operators: `kuberep deploy DIR` builds the image, kind-loads it, installs CRDs and the
+    controller, waits for readiness; `kuberep test` runs declarative reconciliation scenarios with measured latencies.
+  topology: {profile: single-node-dev}
+  scenarios: [controller-reconciliation, controller-restart-recovery]
+  workload_sources: [none]
+  collectors: [kubernetes-events, controller-logs]
+  resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
+  reset_strategy: namespace
+  limitations:
+    - "Single node - no multi-node scheduling or node-failure scenarios (use a three-node topology override)."
+    - "Images are loaded with kind load; there is no registry, so pods must not use imagePullPolicy Always."
+    - Chainsaw is not bundled; run it yourself against `kuberep kubeconfig` if you use it.
+---
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: controller-dev
+  description: Same real kind infrastructure as operator-dev, aimed at controllers of any resource (watch, mutate, restart, error handling).
+status: experimental
+spec:
+  backend: kind
+  intended_use: >-
+    Custom controllers (with or without CRDs): deploy with `kuberep deploy`, then exercise reconciliation,
+    self-healing, induced failures and restart recovery with `kuberep run --scenario controller-restart-recovery`.
+  topology: {profile: single-node-dev}
+  scenarios: [controller-reconciliation, controller-restart-recovery]
+  workload_sources: [none]
+  collectors: [kubernetes-events, controller-logs]
+  resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
+  reset_strategy: namespace
+  limitations:
+    - Identical infrastructure to operator-dev (shared on purpose); only defaults and documentation differ.
+    - "Single node - no multi-node scheduling or node-failure scenarios."
