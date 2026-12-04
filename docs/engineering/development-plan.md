@@ -6,10 +6,10 @@
 | 1 Research | dependency matrix, build-vs-reuse, licensing, compatibility, integration facts | B | done |
 | 2 Architecture | contracts (config kinds, backend, component, stack, workload, scenario, metric, result), ADRs 0001-0006 | A | done |
 | 3 Vertical slice | hybrid kind+KWOK env → default scheduler → seeded GPU workload → watch-based observations → artifacts → cleanup | A | done, validated |
-| 4 Parallel implementation | C, D, E, F, G in worktrees; I writes acceptance tests from the spec concurrently | C-G, I | in progress |
-| 5 Independent verification | QA runs acceptance suite against the integrated tree | I | pending |
-| 6 Review & remediation | security/licensing (J) + senior review (K) → issue list → fixes → re-verification | J, K, implementers | pending |
-| 7 Final validation & report | acceptance suite, docs verification, final report | A, I | pending |
+| 4 Parallel implementation | C, D, E, F, G in worktrees; I writes acceptance tests from the spec concurrently | C-G, I | done (6 branches merged; integration conflicts resolved by A) |
+| 5 Independent verification | QA acceptance round 1 on the pre-integration tree (18 defects), round 2 on the integrated tree; integration tests of every agent re-run on main | I, A | done |
+| 6 Review & remediation | security/licensing (J) + senior code review (K) on the integrated tree; all critical/high/medium findings fixed, 96 honesty unit tests added (review-findings.md) | J, K, A + test subagent | done |
+| 7 Final validation & report | acceptance re-run after remediation, docs verified against the code by a docs subagent, final report | A | done (final-report.md) |
 
 Environmental blocker found in phase 3: a TLS-intercepting proxy prevented every image pull inside
 the Docker VM and kind nodes. Resolution: with the user's permission the proxy CA was added to the
