@@ -97,6 +97,7 @@ class Lab:
             self.state.cluster_name = f"existing-{self.name}"
         self.backend: Backend = BACKENDS[backend_name](self.state, self.topology, self.kubernetes_version)
         self._kube: Kube | None = None
+        self._created_here = False  # set by up(); an ephemeral Lab only destroys what it created
 
     # ------------------------------------------------------------------ construction
 
@@ -148,6 +149,7 @@ class Lab:
         tools.set_journal(self.state.dir / "commands.jsonl")
         self.backend.check_prerequisites()
         fresh = not self.backend.exists()
+        self._created_here = self._created_here or fresh
         self.state.effective_profile = {
             **self.profile.spec.model_dump(mode="json", exclude={"topology"}),
             "topology": self.topology.model_dump(mode="json"),
@@ -217,8 +219,13 @@ class Lab:
         return self.up()
 
     def __exit__(self, *exc: Any) -> None:
-        if not self.persistent:
+        if self.persistent:
+            return
+        if self._created_here:
             self.down()
+        else:
+            log.warning("leaving environment '%s' in place: it existed before this Lab (destroy it with "
+                        "`kuberep down -e %s`)", self.name, self.name)
 
     # ------------------------------------------------------------------ components
 

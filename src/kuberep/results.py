@@ -81,7 +81,8 @@ class ExperimentResult:
 
     def assert_success(self) -> ExperimentResult:
         if not self.ok:
-            raise ExperimentError(f"experiment {self.id} {self.status}: {self.error or ''}".strip())
+            raise ExperimentError(f"experiment {self.id} {self.status}: {self.error or ''}".strip(),
+                                  hint=f"details: {redact(str(self.directory))}/report.md" if self.directory else None)
         return self
 
     def summary_dict(self) -> dict[str, Any]:
