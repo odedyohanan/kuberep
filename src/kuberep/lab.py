@@ -17,6 +17,7 @@ Lifecycle levels (narrowest first):
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import shutil
@@ -193,10 +194,8 @@ class Lab:
             self.state.save()
             if fresh and self.backend_name != "existing":
                 log.error("environment creation failed; collecting diagnostics and destroying it")
-                try:
+                with contextlib.suppress(Exception):
                     self.backend.diagnostics(self.state.dir / "failed-diagnostics")
-                except Exception:  # noqa: BLE001
-                    pass
                 self.backend.destroy()
                 self.state.status = "destroyed"
                 self.state.save()

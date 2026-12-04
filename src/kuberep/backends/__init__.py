@@ -31,9 +31,9 @@ BACKENDS: dict[str, type[Backend]] = {
 def backend_capabilities(name: str, topology: TopologySpec | None = None) -> set[Capability]:
     cls = BACKENDS[name]
     caps = set(cls.CAPABILITIES)
-    if topology is not None and topology.virtual_pools and any(p.gpus for p in topology.virtual_pools):
-        if Capability.VIRTUAL_NODES in caps:
-            caps.add(Capability.VIRTUAL_GPUS)
+    if (topology is not None and any(p.gpus for p in topology.virtual_pools)
+            and Capability.VIRTUAL_NODES in caps):
+        caps.add(Capability.VIRTUAL_GPUS)
     return caps
 
 
