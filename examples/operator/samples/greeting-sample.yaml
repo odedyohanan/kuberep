@@ -1,0 +1,10 @@
+# A sample Greeting for trying the example operator by hand:
+#   kubectl --kubeconfig "$(kuberep kubeconfig)" apply -f examples/operator/samples/greeting-sample.yaml
+#   kubectl --kubeconfig "$(kuberep kubeconfig)" get greetings,configmaps
+apiVersion: demo.kuberep.dev/v1alpha1
+kind: Greeting
+metadata:
+  name: hello
+spec:
+  name: World
+  greeting: Hello

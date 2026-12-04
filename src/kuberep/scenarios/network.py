@@ -40,7 +40,6 @@ from typing import Any
 from kubernetes.client.rest import ApiException
 
 from ..errors import ConfigError, ExperimentError
-from ..observe.events import collect_events
 from ..observe.metrics import Metric, unavailable
 from ..safety import OWNED_LABELS, RUN_LABEL
 from .base import RunContext, ScenarioOutcome, ScenarioRunner, register_runner
@@ -706,8 +705,7 @@ class NetworkRunner(ScenarioRunner):
         if access:
             ctx.artifacts.jsonl("access-log.jsonl", access)
         ctx.artifacts.json("placement.json", placement)
-        events = collect_events(ctx.kube, ctx.namespace)
-        ctx.artifacts.jsonl("events.jsonl", events)
+        # events.jsonl is owned by the kubernetes-events collector (filtered to this run's objects)
         metrics = fortio_metrics(res, payload_bytes=s["payload_bytes"])
         hops = placement["hops"]
         metrics += [
@@ -721,8 +719,6 @@ class NetworkRunner(ScenarioRunner):
             Metric(name="services_ready_s", value=d.setup_s, unit="s", provenance="measured",
                    source="client-side poll of Deployment/Endpoints (0.5 s interval)",
                    description="apply -> all call-graph Deployments available with endpoints"),
-            Metric(name="kubernetes_events", value=len(events), unit="events", provenance="measured",
-                   source="events.k8s.io/v1"),
         ]
         metrics += extra_metrics or []
         ok_ratio = next((m.value for m in metrics if m.name == "success_ratio"), None)
