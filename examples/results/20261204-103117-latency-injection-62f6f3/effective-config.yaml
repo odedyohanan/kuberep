@@ -1,0 +1,65 @@
+profile:
+  apiVersion: kuberep.dev/v1alpha1
+  kind: Profile
+  metadata:
+    name: network-research
+    description: Real container networking on a 3-node kind cluster - client/server,
+      microservice call graphs, cross-node traffic.
+    labels: {}
+  status: experimental
+  spec:
+    backend: kind
+    kubernetes_version: null
+    intended_use: Measure request rate, success and latency of real pod-to-pod HTTP
+      traffic (fortio) across a configurable call graph and placement.
+    topology:
+      profile: three-node-dev
+      parameters: {}
+      inline: null
+    components: []
+    optional_components:
+    - chaos-mesh
+    scheduling_stack: null
+    supported_stacks: []
+    scenarios:
+    - client-server
+    - microservice-chain
+    - microservice-fanout
+    - cross-node
+    - latency-injection
+    workload_sources:
+    - synthetic
+    collectors:
+    - kubernetes-events
+    - fortio
+    resources: {}
+    platforms_validated: []
+    reset_strategy: namespace
+    limitations:
+    - All nodes are containers on one host VM; "cross-node" traffic crosses the kind
+      bridge and kindnet veths, not a physical network. Absolute latencies are host-specific.
+    - Load generator and services share the host CPU; at high QPS the generator itself
+      limits the measurement.
+    validation_evidence: null
+scenario: latency-injection
+parameters:
+  graph: chain
+  services: 2
+  replicas: 1
+  placement: any
+  qps: 50.0
+  concurrency: 2
+  duration_s: 10.0
+  payload_bytes: 0
+  request_timeout_s: 3.0
+  echo_delay: '0'
+  termination_grace_s: 5
+  access_log: false
+  ready_timeout_s: 180.0
+  inject_delay_ms: 50.0
+  inject_jitter_ms: 0.0
+  inject_target: leaf
+seed: null
+stack: null
+workload_source: synthetic
+trace: null

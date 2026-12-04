@@ -1,0 +1,121 @@
+workload_objects:
+- apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: svc0-62f6f3
+    namespace: kuberep-workloads
+    labels: &id001
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+      kuberep.dev/net-service: svc0-62f6f3
+      kuberep.dev/net-role: service
+  spec:
+    replicas: 1
+    selector:
+      matchLabels:
+        kuberep.dev/net-service: svc0-62f6f3
+        kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+    template:
+      metadata:
+        labels: *id001
+      spec:
+        terminationGracePeriodSeconds: 5
+        containers:
+        - name: fortio
+          image: fortio/fortio:1.77.0
+          imagePullPolicy: IfNotPresent
+          args:
+          - server
+          - -redirect-port
+          - disabled
+          - -M
+          - 8090 http://svc1-62f6f3.kuberep-workloads.svc.cluster.local:80
+          ports:
+          - name: echo
+            containerPort: 8080
+          - name: proxy
+            containerPort: 8090
+          readinessProbe:
+            httpGet:
+              path: /echo
+              port: 8080
+            periodSeconds: 1
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 20m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: svc0-62f6f3
+    namespace: kuberep-workloads
+    labels: *id001
+  spec:
+    selector:
+      kuberep.dev/net-service: svc0-62f6f3
+      kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+    ports:
+    - name: http
+      port: 80
+      targetPort: 8090
+- apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: svc1-62f6f3
+    namespace: kuberep-workloads
+    labels: &id002
+      kuberep.dev/owned-by: kuberep
+      kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+      kuberep.dev/net-service: svc1-62f6f3
+      kuberep.dev/net-role: service
+  spec:
+    replicas: 1
+    selector:
+      matchLabels:
+        kuberep.dev/net-service: svc1-62f6f3
+        kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+    template:
+      metadata:
+        labels: *id002
+      spec:
+        terminationGracePeriodSeconds: 5
+        containers:
+        - name: fortio
+          image: fortio/fortio:1.77.0
+          imagePullPolicy: IfNotPresent
+          args:
+          - server
+          - -redirect-port
+          - disabled
+          ports:
+          - name: echo
+            containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /echo
+              port: 8080
+            periodSeconds: 1
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 20m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: svc1-62f6f3
+    namespace: kuberep-workloads
+    labels: *id002
+  spec:
+    selector:
+      kuberep.dev/net-service: svc1-62f6f3
+      kuberep.dev/run: 20261204-103117-latency-injection-62f6f3
+    ports:
+    - name: http
+      port: 80
+      targetPort: 8080
