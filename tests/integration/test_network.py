@@ -14,6 +14,8 @@ import pytest
 pytestmark = pytest.mark.integration
 
 ENV = os.environ.get("KUBEREP_IT_NET_ENV", "net-it")
+# KUBEREP_IT_NET_SINGLE_NODE=1: control plane only (lighter; for VMs short on inotify instances).
+SINGLE = os.environ.get("KUBEREP_IT_NET_SINGLE_NODE") == "1"
 
 
 def _remaining(lab, run_id: str) -> list[str]:
@@ -38,7 +40,8 @@ def lab(tmp_path_factory):
     from kuberep import Lab
 
     results = tmp_path_factory.mktemp("results")
-    lab = Lab("network-research", name=ENV, results_dir=results)
+    topo = {"parameters": {"worker-a.count": 0, "worker-b.count": 0}} if SINGLE else None
+    lab = Lab("network-research", name=ENV, results_dir=results, topology=topo)
     lab.up()
     try:
         yield lab
@@ -66,6 +69,7 @@ def test_client_server_real_requests(lab):
     assert _wait_clean(lab, r.id) == []
 
 
+@pytest.mark.skipif(SINGLE, reason="cross-node placement needs two schedulable nodes")
 def test_chain_cross_node(lab):
     r = lab.run("microservice-chain", smoke=True, parameters={"placement": "cross-node"})
     assert r.ok, r.error

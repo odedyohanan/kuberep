@@ -393,7 +393,7 @@ def schedulable_workers(ctx: RunContext) -> list[str]:
     return [name for _, name in sorted(out)]
 
 
-def check_data_plane(ctx: RunContext, timeout: float = 60) -> None:
+def check_data_plane(ctx: RunContext, timeout: float = 240) -> None:
     """Service networking needs kube-proxy and CoreDNS Ready on every node; fail clearly otherwise.
 
     Observed on a Docker VM shared by many kind clusters: kube-proxy crash-loops with

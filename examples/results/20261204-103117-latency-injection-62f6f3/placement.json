@@ -1,0 +1,40 @@
+{
+  "client_node": "kuberep-net-f-control-plane",
+  "hops": [
+    {
+      "from": "client",
+      "from_nodes": [
+        "kuberep-net-f-control-plane"
+      ],
+      "hop": "same-node",
+      "to": "svc0",
+      "to_nodes": [
+        "kuberep-net-f-control-plane"
+      ]
+    },
+    {
+      "from": "svc0",
+      "from_nodes": [
+        "kuberep-net-f-control-plane"
+      ],
+      "hop": "same-node",
+      "to": "svc1",
+      "to_nodes": [
+        "kuberep-net-f-control-plane"
+      ]
+    }
+  ],
+  "plan": {
+    "client": null,
+    "svc0": null,
+    "svc1": null
+  },
+  "services": {
+    "svc0": [
+      "kuberep-net-f-control-plane"
+    ],
+    "svc1": [
+      "kuberep-net-f-control-plane"
+    ]
+  }
+}
