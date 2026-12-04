@@ -50,9 +50,28 @@ _journal = CommandJournal()
 
 
 def redact(text: str) -> str:
-    """Replace the user's home directory with '~' so artifacts never leak local paths/usernames."""
+    """Remove local identity from artifacts: the home directory becomes '~', KUBEREP_HOME (when it is
+    elsewhere) becomes '$KUBEREP_HOME', and any other /Users/<user> or /home/<user> path prefix of the
+    current user becomes '~' as well."""
+    import getpass
+    import os
+    import re
+
     home = str(Path.home())
-    return text.replace(home, "~") if home and home != "/" else text
+    kh = os.environ.get("KUBEREP_HOME")
+    if kh:
+        kh = str(Path(kh).expanduser())
+        if home and not kh.startswith(home):
+            text = text.replace(kh, "$KUBEREP_HOME")
+    if home and home != "/":
+        text = text.replace(home, "~")
+    try:
+        user = getpass.getuser()
+    except Exception:  # noqa: BLE001 - no user name available
+        user = ""
+    if user:
+        text = re.sub(rf"/(?:Users|home)/{re.escape(user)}(?=/|\b)", "~", text)
+    return text
 
 
 def isolated_kubeconfig_env() -> str:

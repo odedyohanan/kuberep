@@ -210,7 +210,8 @@ class Kube:
 
         def _w(name: str, data: Any) -> None:
             p = out / name
-            p.write_text(data if isinstance(data, str) else json.dumps(data, indent=2, default=str))
+            text = data if isinstance(data, str) else json.dumps(data, indent=2, default=str)
+            p.write_text(tools.redact(text))  # diagnostics are shared in bug reports (J-SEC-12)
             written.append(name)
 
         for args, name in [

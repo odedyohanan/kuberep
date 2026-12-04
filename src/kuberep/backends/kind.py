@@ -114,7 +114,7 @@ class KindBackend(Backend):
             logs.append(f"== {node}\n{proc.stdout}{proc.stderr}")
         text = "\n".join(logs)
         if text:
-            (self.state.dir / "kind-node-logs.txt").write_text(text)
+            (self.state.dir / "kind-node-logs.txt").write_text(tools.redact(text))
         for pattern, (msg, hint) in KNOWN_NODE_FAILURES.items():
             if pattern in text:
                 raise PrerequisiteError(msg, hint=hint) from exc
