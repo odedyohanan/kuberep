@@ -2,9 +2,14 @@
 
 Kubernetes object timestamps (creationTimestamp, condition lastTransitionTime) have 1-second
 resolution, which is too coarse for scheduling latency. The observer therefore watches pods and
-records the *local monotonic-anchored wall clock* at which each transition is first seen. These
-are measurements of what the API server reported, including watch delivery delay (typically a few
-ms locally). Server-side timestamps are captured as well for cross-checking.
+records the client clock (``observe.clock.now``, monotonic-anchored) at which each transition is
+first seen. These are measurements of what the API server reported, including watch delivery delay
+(typically a few ms locally). Server-side timestamps are captured as well for cross-checking.
+
+Records first seen through a LIST (initial list, or relist after a watch gap) are marked
+``observed_via="list"``: their transition times are not precise and are excluded from latency
+distributions (and counted). Deleted pods are kept with ``seen_deleted``; pods carrying a
+``DisruptionTarget`` condition are counted as preempted/evicted.
 """
 
 from __future__ import annotations
@@ -19,12 +24,11 @@ from kubernetes import watch
 from kubernetes.client.rest import ApiException
 
 from ..kube import Kube
+from .clock import now
 
 log = logging.getLogger("kuberep.observe")
 
 
-def now() -> float:
-    return time.time()
 
 
 @dataclass
@@ -42,6 +46,18 @@ class PodRecord:
     server_created: str | None = None
     server_scheduled: str | None = None
     unschedulable_reason: str | None = None
+    seen_deleted: float | None = None
+    disruption_reason: str | None = None  # DisruptionTarget condition reason (e.g. PreemptionByScheduler)
+    observed_via: str = "watch"  # watch | list
+
+    @property
+    def preempted(self) -> bool:
+        return self.disruption_reason is not None
+
+    @property
+    def active(self) -> bool:
+        """Bound and holding resources (not finished, not deleted)."""
+        return bool(self.node) and self.seen_finished is None and self.seen_deleted is None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -64,17 +80,19 @@ class PodObserver:
         self.lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._established = threading.Event()
         self.errors: list[str] = []
+        self.relists = 0
 
     # --------------------------------------------------------------- recording
-    def _update(self, pod: Any, ts: float, deleted: bool = False) -> None:
+    def _update(self, pod: Any, ts: float, deleted: bool = False, via: str = "watch") -> None:
         name = pod.metadata.name
         with self.lock:
             rec = self.pods.get(name)
             if rec is None:
                 labels = pod.metadata.labels or {}
                 rec = PodRecord(name=name, job=labels.get("kuberep.dev/job"), labels=labels,
-                                requests=_requests(pod), seen_created=ts)
+                                requests=_requests(pod), seen_created=ts, observed_via=via)
                 ct = pod.metadata.creation_timestamp
                 rec.server_created = ct.isoformat() if ct else None
                 self.pods[name] = rec
@@ -87,7 +105,11 @@ class PodObserver:
                 rec.seen_running = ts
             if phase in ("Succeeded", "Failed") and rec.seen_finished is None:
                 rec.seen_finished = ts
+            if deleted and rec.seen_deleted is None:
+                rec.seen_deleted = ts
             for c in (pod.status.conditions or []) if pod.status else []:
+                if c.type == "DisruptionTarget" and c.status == "True" and rec.disruption_reason is None:
+                    rec.disruption_reason = c.reason or "DisruptionTarget"
                 if c.type == "PodScheduled":
                     if c.status == "True" and c.last_transition_time:
                         rec.server_scheduled = c.last_transition_time.isoformat()
@@ -102,8 +124,11 @@ class PodObserver:
                     lst = self.kube.core.list_namespaced_pod(self.namespace, label_selector=self.selector)
                     ts = now()
                     for p in lst.items:
-                        self._update(p, ts)
+                        self._update(p, ts, via="list")
                     rv = lst.metadata.resource_version
+                    if self._established.is_set():
+                        self.relists += 1
+                    self._established.set()
                 w = watch.Watch()
                 for ev in w.stream(
                     self.kube.core.list_namespaced_pod,
@@ -128,15 +153,19 @@ class PodObserver:
                     rv = None
                     continue
                 self.errors.append(f"watch error {exc.status}: {exc.reason}")
+                rv = None
                 time.sleep(1)
             except Exception as exc:  # noqa: BLE001 - keep observing; record the problem
                 self.errors.append(f"watch error: {exc!r}")
                 time.sleep(1)
                 rv = None
 
-    def start(self) -> PodObserver:
+    def start(self, timeout: float = 30) -> PodObserver:
+        """Start observing; returns once the initial LIST is done so no submission can race it."""
         self._thread = threading.Thread(target=self._run, name="kuberep-pod-observer", daemon=True)
         self._thread.start()
+        if not self._established.wait(timeout):
+            self.errors.append("observer did not establish its initial list within timeout")
         return self
 
     def stop(self) -> None:
@@ -148,7 +177,12 @@ class PodObserver:
             lst = self.kube.core.list_namespaced_pod(self.namespace, label_selector=self.selector)
             ts = now()
             for p in lst.items:
-                self._update(p, ts)
+                self._update(p, ts, via="list")
+            names = {p.metadata.name for p in lst.items}
+            with self.lock:
+                for rec in self.pods.values():  # vanished between last watch event and now
+                    if rec.name not in names and rec.seen_deleted is None:
+                        rec.seen_deleted = ts
         except ApiException as exc:
             self.errors.append(f"final list failed: {exc.status}")
 

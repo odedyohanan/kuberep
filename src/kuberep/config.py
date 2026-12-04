@@ -251,11 +251,20 @@ class Scenario(Strict):
                 continue
             try:
                 if spec.type == "int":
+                    if isinstance(v, bool) or (isinstance(v, float) and not v.is_integer()):
+                        raise ValueError("not an integer")
                     v = int(v)
                 elif spec.type == "float":
+                    if isinstance(v, bool):
+                        raise ValueError("not a number")
                     v = float(v)
-                elif spec.type == "bool" and isinstance(v, str):
-                    v = v.lower() in ("1", "true", "yes")
+                elif spec.type == "bool":
+                    if isinstance(v, str):
+                        if v.lower() not in ("1", "0", "true", "false", "yes", "no"):
+                            raise ValueError("not a boolean")
+                        v = v.lower() in ("1", "true", "yes")
+                    elif not isinstance(v, bool):
+                        raise ValueError("not a boolean")
             except (TypeError, ValueError) as exc:
                 raise ConfigError(f"parameter '{k}' must be {spec.type}, got {v!r}") from exc
             if spec.minimum is not None and isinstance(v, int | float) and v < spec.minimum:
@@ -290,6 +299,7 @@ class WorkloadSection(Strict):
     source: Literal["synthetic", "trace", "file", "none"] = "synthetic"
     scenario: str
     trace: str | None = None
+    file: str | None = None  # BatchWorkload JSON for source: file
     parameters: dict[str, Any] = Field(default_factory=dict)
     seed: int | None = None
 

@@ -34,6 +34,7 @@ class RunContext:
     env_dir: Path | None = None
     workload_source: str = "synthetic"
     trace: str | None = None
+    workload_file: str | None = None
     deployed: list[dict[str, Any]] = field(default_factory=list)
     backend: Any = None
 
@@ -55,14 +56,27 @@ class ScenarioRunner(ABC):
     @abstractmethod
     def run(self, ctx: RunContext) -> ScenarioOutcome: ...
 
-    def cleanup(self, ctx: RunContext) -> None:
-        """Delete run-labelled objects; called by the Lab even after failure/interrupt."""
+    CLEANUP_KINDS: ClassVar[tuple[str, ...]] = ("jobs.batch", "deployments", "services", "pods", "configmaps")
+
+    def cleanup(self, ctx: RunContext) -> dict[str, Any]:
+        """Delete run-labelled objects and wait (bounded) until their pods are gone, so the next run
+        starts from a clean namespace. Called by the Lab even after failure/interrupt."""
+        import time
+
         from ..safety import RUN_LABEL
 
         sel = f"{RUN_LABEL}={ctx.run_id}"
-        for kind in ("jobs.batch", "deployments", "services", "pods", "configmaps"):
+        t0 = time.monotonic()
+        for kind in self.CLEANUP_KINDS:
             ctx.kube.kubectl("delete", kind, "-n", ctx.namespace, "-l", sel, "--ignore-not-found",
                              "--wait=false", "--cascade=background", check=False, timeout=120)
+        remaining = -1
+        while time.monotonic() - t0 < 120:
+            remaining = len(ctx.kube.core.list_namespaced_pod(ctx.namespace, label_selector=sel).items)
+            if remaining == 0:
+                break
+            time.sleep(1)
+        return {"cleanup_seconds": round(time.monotonic() - t0, 2), "pods_remaining": remaining}
 
 
 RUNNERS: dict[str, type[ScenarioRunner]] = {}
