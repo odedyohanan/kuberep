@@ -146,6 +146,8 @@ def compute(
     m.append(Metric(name="jobs_failed", value=count({"failed"}), provenance="measured", source="pod phase"))
     m.append(Metric(name="jobs_pending_at_end", value=count({"pending", "partial"}), provenance="measured",
                     source="pod watch", description="submitted jobs never fully placed (job-level, stack independent)"))
+    m.append(Metric(name="jobs_not_submitted", value=count({"not-submitted"}), provenance="measured",
+                    source="kuberep", description="workload jobs never submitted (run stopped or timed out first)"))
     m.append(Metric(name="partial_placements_at_end", value=count({"partial"}), provenance="measured",
                     source="pod watch", description="jobs with some but not all pods bound (gang indicator)"))
     m.append(Metric(name="pods_preempted", value=sum(1 for p in pods if p.preempted), unit="pods",

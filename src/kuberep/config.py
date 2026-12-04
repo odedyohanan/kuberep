@@ -179,7 +179,7 @@ class Component(Strict):
 
 class ProfileSpec(Strict):
     backend: Literal["kind", "kwok", "hybrid", "existing"]
-    kubernetes_version: str | None = None  # e.g. "v1.33.1"; None -> backend default
+    kubernetes_version: str | None = Field(None, pattern=r"^v?\d+\.\d+(\.\d+)?$")  # e.g. "v1.33.1"; None -> backend default
     intended_use: str = ""
     topology: TopologyRef
     components: list[str] = Field(default_factory=list)
@@ -347,7 +347,7 @@ class EnvironmentSection(Strict):
     profile: str
     name: str | None = None  # environment name; default = profile name
     backend: Literal["kind", "kwok", "hybrid", "existing"] | None = None  # must match profile if set
-    kubernetes_version: str | None = None
+    kubernetes_version: str | None = Field(None, pattern=r"^v?\d+\.\d+(\.\d+)?$")
 
 
 class SchedulingSection(Strict):
@@ -365,7 +365,7 @@ class WorkloadSection(Strict):
 
 
 class ExecutionSection(Strict):
-    timeout: int | None = None
+    timeout: int | None = Field(None, gt=0)
     reset_before_run: bool = True
     smoke: bool = False
     keep_environment: bool = True
