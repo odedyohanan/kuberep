@@ -30,9 +30,8 @@ from .catalog import Catalog
 from .config import Capability, Experiment, Profile, TopologyRef, TopologySpec
 from .errors import CapabilityError, ConfigError, KubeREPError, SafetyError
 from .kube import Kube
-from .results import ArtifactWriter, ExperimentResult, host_info, new_run_id
+from .results import ExperimentResult
 from .safety import OWNED_SELECTOR, WORKLOAD_NAMESPACE, assert_local_cluster
-from .scenarios import RUNNERS, RunContext
 from .scheduling import get_stack
 from .state import CLUSTER_PREFIX, EnvState, set_current, validate_env_name
 
@@ -313,114 +312,41 @@ class Lab:
         timeout: float | None = None,
         workload_source: str = "synthetic",
         trace: str | None = None,
+        workload_file: str | None = None,
         reset_before_run: bool = False,
         name: str | None = None,
-        effective_config: dict[str, Any] | None = None,
+        collectors: list[str] | None = None,
+        experiment: dict[str, Any] | None = None,
     ) -> ExperimentResult:
-        sc = self.catalog.scenario(scenario)
-        missing = set(sc.spec.requires_capabilities) - self.capabilities
-        if missing:
-            raise CapabilityError(
-                f"scenario '{scenario}' requires {sorted(m.value for m in missing)}, which backend "
-                f"'{self.backend_name}' does not provide",
-                hint="e.g. real network measurements need real containers (kind/hybrid), not KWOK-only",
-            )
-        params = sc.resolve_parameters(parameters, smoke=smoke)
-        for c in sc.spec.requires_components:
-            if c not in self.state.components:
-                raise ConfigError(f"scenario '{scenario}' requires component '{c}'",
-                                  hint=f"kuberep component install {c}")
-        runner_cls = RUNNERS.get(sc.spec.type)
-        if runner_cls is None:
-            raise ConfigError(f"no runner for scenario type '{sc.spec.type}'")
-        if sc.spec.type == "batch" and not self.state.stack:
-            self.use_scheduling_stack(self.profile.spec.scheduling_stack or "default")
-        if reset_before_run:
-            self.reset()
-        self.kube.ensure_namespace(WORKLOAD_NAMESPACE)
-        run_id = new_run_id(name or scenario)
-        art = ArtifactWriter(self.results_dir, run_id)
-        tools.set_journal(art.path("commands.jsonl"))
-        stack = get_stack(self.state.stack) if self.state.stack else None
-        ctx = RunContext(
-            kube=self.kube, scenario=sc, params=params, seed=seed, run_id=run_id, namespace=WORKLOAD_NAMESPACE,
-            timeout=float(timeout or sc.spec.timeout), capabilities=self.capabilities, topology=self.topology,
-            artifacts=art, stack=stack, env_dir=self.state.dir, workload_source=workload_source, trace=trace,
-            deployed=self.state.deployed, backend=self.backend,
-        )
-        self._write_context_artifacts(art, sc.metadata.name, params, seed, effective_config, workload_source, trace)
-        runner = runner_cls()
-        started = time.time()
-        result = ExperimentResult(id=run_id, name=name or scenario, scenario=scenario,
-                                  profile=self.profile.metadata.name, stack=self.state.stack,
-                                  status="failed", started=started, ended=started)
-        interrupted = False
-        try:
-            out = runner.run(ctx)
-            result.status, result.metrics, result.error = out.status, out.metrics, out.error
-            result.semantic_notes, result.limitations = out.semantic_notes, out.limitations
-            result.inputs = {**out.inputs, "parameters": params, "switch_strategy": getattr(self, "_last_switch", None)}
-            result.details = out.details
-        except KeyboardInterrupt:
-            interrupted = True
-            result.status, result.error = "interrupted", "interrupted by user"
-        except KubeREPError as exc:
-            result.status, result.error = "failed", str(exc)
-        except Exception as exc:  # noqa: BLE001 - never return fabricated success
-            result.status, result.error = "failed", f"{type(exc).__name__}: {exc}"
-        finally:
-            result.ended = time.time()
-            if result.status != "succeeded":
-                try:
-                    self.kube.dump_diagnostics(art.dir / "diagnostics", namespaces=[WORKLOAD_NAMESPACE])
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("diagnostics collection failed: %s", exc)
-            try:
-                runner.cleanup(ctx)
-            except Exception as exc:  # noqa: BLE001
-                result.limitations.append(f"cleanup failed: {exc}")
-            art.metrics(result.metrics)
-            art.finalize(result)
-            tools.set_journal(self.state.dir / "commands.jsonl")
-        if interrupted:
-            raise KeyboardInterrupt
-        return result
+        """Run a catalog scenario; returns an ExperimentResult (never a fabricated success).
 
-    def _write_context_artifacts(self, art: ArtifactWriter, scenario: str, params: dict[str, Any],
-                                 seed: int | None, effective: dict[str, Any] | None, source: str,
-                                 trace: str | None) -> None:
-        from .topology import summarize
+        ``seed=None`` generates a seed and records it. Refuses to start while objects of an earlier
+        run remain (pass ``reset_before_run=True``). See ``kuberep.execution.execute``.
+        """
+        from .execution import execute
 
-        kube = self.kube
-        art.yaml("effective-config.yaml", effective or {
-            "profile": self.profile.model_dump(mode="json"),
-            "scenario": scenario, "parameters": params, "seed": seed, "stack": self.state.stack,
-            "workload_source": source, "trace": trace,
-        })
-        art.json("environment.json", {
-            "host": host_info(), "backend": self.backend.describe(), "kubernetes_server": kube.server_version(),
-            "tools": {t: tools.tool_version(t) for t in ("kind", "kwokctl", "kubectl", "helm", "docker")},
-            "environment": self.name,
-        })
-        comps = {}
-        for c in self.state.components:
-            spec = self.catalog.component(c).spec
-            comps[c] = {"version": spec.version, "upstream": spec.upstream, "install": spec.install.model_dump(
-                exclude_defaults=True), "images": spec.images}
-        art.json("dependency-versions.json", {"components": comps, "kuberep": _version()})
-        art.yaml("topology.yaml", {"pools": summarize(self.topology)})
+        return execute(self, scenario, seed=seed, parameters=parameters, smoke=smoke, timeout=timeout,
+                       workload_source=workload_source, trace=trace, workload_file=workload_file,
+                       reset_before_run=reset_before_run, name=name, collectors=collectors, experiment=experiment)
 
     def compare(self, stacks: list[str], scenario: str, *, seed: int | None = None,
                 parameters: dict[str, Any] | None = None, smoke: bool = False,
                 strategy: str = "in-place", timeout: float | None = None,
                 workload_source: str = "synthetic", trace: str | None = None):
+        """Run the same seeded scenario on each stack (reset between runs) and compare."""
+        import secrets
+
         from .compare import Comparison
 
+        if len(set(stacks)) != len(stacks):
+            raise ConfigError("duplicate stacks in comparison")
+        seed = seed if seed is not None else secrets.randbelow(2**31)
         results = []
         for s in stacks:
             self.use_scheduling_stack(s, strategy=strategy)
             results.append(self.run(scenario, seed=seed, parameters=parameters, smoke=smoke, timeout=timeout,
-                                    workload_source=workload_source, trace=trace, name=f"{scenario}-{s}"))
+                                    workload_source=workload_source, trace=trace, name=f"{scenario}-{s}",
+                                    reset_before_run=True))
         return Comparison(results, strategy=strategy)
 
     @classmethod
@@ -438,8 +364,9 @@ class Lab:
         return self.run(
             exp.workload.scenario, seed=exp.workload.seed, parameters=exp.workload.parameters,
             smoke=exp.execution.smoke, timeout=exp.execution.timeout, workload_source=exp.workload.source,
-            trace=exp.workload.trace, reset_before_run=exp.execution.reset_before_run, name=exp.metadata.name,
-            effective_config=exp.model_dump(mode="json"),
+            trace=exp.workload.trace, workload_file=exp.workload.file,
+            reset_before_run=exp.execution.reset_before_run, name=exp.metadata.name,
+            collectors=exp.observability.collectors, experiment=exp.model_dump(mode="json"),
         )
 
     # ------------------------------------------------------------------ introspection

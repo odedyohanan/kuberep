@@ -47,7 +47,8 @@ class Catalog:
     topologies: dict[str, Topology] = field(default_factory=dict)
     components: dict[str, Component] = field(default_factory=dict)
     scenarios: dict[str, Scenario] = field(default_factory=dict)
-    sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> file
+    sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> relative file (for display)
+    paths: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> absolute path (checksums only)
 
     @classmethod
     def load(cls, extra_dirs: list[Path] | None = None) -> Catalog:
@@ -63,6 +64,7 @@ class Catalog:
                     for doc in load_yaml(f):
                         obj = parse(doc, f"{sub}/{f.name}", expect=kind)
                         cat._add(obj, f"{sub}/{f.name}")
+                        cat.paths[f"{obj.kind}/{obj.metadata.name}"] = str(f)
         return cat
 
     def _add(self, obj: Any, src: str) -> None:

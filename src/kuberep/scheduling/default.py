@@ -19,6 +19,7 @@ class DefaultStack(SchedulingStack):
         "No queueing: every job is created immediately at its arrival time; pending pods wait in the "
         "scheduler's internal queue.",
         "Admission time is not applicable; queue wait == pod scheduling wait.",
+        "Preempted pods are replaced (podFailurePolicy ignores DisruptionTarget); preemptions are counted.",
     ]
 
     def render(self, job: Job, ctx: RenderContext) -> Rendered:
@@ -31,7 +32,7 @@ class DefaultStack(SchedulingStack):
             "apiVersion": "batch/v1",
             "kind": "Job",
             "metadata": {
-                "name": job.id,
+                "name": self.object_name(job, ctx),
                 "namespace": ctx.namespace,
                 "labels": self.labels(job, ctx),
             },
@@ -39,6 +40,9 @@ class DefaultStack(SchedulingStack):
                 "parallelism": job.replicas,
                 "completions": job.replicas,
                 "backoffLimit": 0,
+                # Preempted/evicted pods (DisruptionTarget) are replaced instead of failing the Job;
+                # any other pod failure fails the Job immediately.
+                "podFailurePolicy": {"rules": [{"action": "Ignore", "onPodConditions": [{"type": "DisruptionTarget"}]}]},
                 "template": self.pod_template(job, ctx),
             },
         }
