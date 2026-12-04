@@ -18,6 +18,9 @@ dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "types-PyYAML"]
 [project.scripts]
 kuberep = "kuberep.cli:main"
 
+[project.entry-points.pytest11]
+kuberep = "kuberep.pytest_plugin"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
