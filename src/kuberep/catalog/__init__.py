@@ -2,8 +2,9 @@
 
 The built-in catalog ships as YAML inside the package (``kuberep/catalog/<kind>s/*.yaml``).
 Users extend it - without touching KubeREP - by pointing ``KUBEREP_CATALOG_PATH`` (os.pathsep
-separated) at directories with the same layout, or by passing ``extra_dirs``. Later entries
-override earlier ones with the same name.
+separated) at directories with the same layout, by keeping a ``.kuberep/`` folder in their project
+(found from the working directory upwards, see :func:`find_project_dir`), or by passing
+``extra_dirs``. Later entries override earlier ones with the same name.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ from ..config import (
 from ..errors import CatalogError, ConfigError
 
 BUILTIN = Path(__file__).parent
+PROJECT_DIRNAME = ".kuberep"
+PROJECT_ENV = "KUBEREP_PROJECT_DIR"  # explicit project catalog dir, or "none" to disable discovery
 SUBDIRS = {"Profile": "profiles", "Topology": "topologies", "Component": "components", "Scenario": "scenarios",
            "Trace": "traces"}
 
@@ -43,6 +46,40 @@ def load_yaml(path: Path) -> list[dict[str, Any]]:
     return docs
 
 
+def find_project_dir(start: Path | None = None) -> Path | None:
+    """The project's ``.kuberep/`` catalog directory, or None.
+
+    ``KUBEREP_PROJECT_DIR`` wins when set: a directory path, or ``none``/empty to disable discovery.
+    Otherwise search from ``start`` (default: the working directory) upwards and stop after the
+    repository root (the first directory holding ``.git``). The home directory and everything above
+    it are never searched, and KubeREP's own state directory (``KUBEREP_HOME``, default
+    ``~/.kuberep``) is never taken for a project folder.
+    """
+    from ..state import home as kuberep_home
+
+    env = os.environ.get(PROJECT_ENV)
+    if env is not None:
+        if env.strip().lower() in ("", "none"):
+            return None
+        d = Path(env).expanduser()
+        if not d.is_dir():
+            raise ConfigError(f"{PROJECT_ENV} is not a directory: {d}",
+                              hint=f"unset {PROJECT_ENV} or set it to 'none'")
+        return d
+    home = Path.home().resolve()
+    state = kuberep_home().resolve()
+    cur = (start or Path.cwd()).resolve()
+    for d in (cur, *cur.parents):
+        if d == home or d in home.parents:
+            return None
+        cand = d / PROJECT_DIRNAME
+        if cand.is_dir() and cand.resolve() != state:
+            return cand
+        if (d / ".git").exists():
+            return None
+    return None
+
+
 @dataclass
 class Catalog:
     profiles: dict[str, Profile] = field(default_factory=dict)
@@ -53,22 +90,31 @@ class Catalog:
     trace_dirs: dict[str, Path] = field(default_factory=dict)  # trace name -> dir of its YAML (bundled files)
     sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> relative file (for display)
     paths: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> absolute path (checksums only)
+    origins: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> builtin|path|project|extra
+    project_dir: Path | None = None
 
     @classmethod
-    def load(cls, extra_dirs: list[Path] | None = None) -> Catalog:
-        dirs = [BUILTIN]
+    def load(cls, extra_dirs: list[Path] | None = None, project: bool = True) -> Catalog:
+        """Built-in catalog, then ``KUBEREP_CATALOG_PATH``, then the project's ``.kuberep/``, then
+        ``extra_dirs``. ``project=False`` skips project discovery."""
+        dirs: list[tuple[Path, str]] = [(BUILTIN, "builtin")]
         env = os.environ.get("KUBEREP_CATALOG_PATH")
         if env:
-            dirs += [Path(p) for p in env.split(os.pathsep) if p]
-        dirs += list(extra_dirs or [])
+            dirs += [(Path(p), "path") for p in env.split(os.pathsep) if p]
         cat = cls()
-        for d in dirs:
+        if project:
+            cat.project_dir = find_project_dir()
+            if cat.project_dir is not None:
+                dirs.append((cat.project_dir, "project"))
+        dirs += [(Path(d), "extra") for d in extra_dirs or []]
+        for d, origin in dirs:
             for kind, sub in SUBDIRS.items():
                 for f in sorted((d / sub).glob("*.yaml")) if (d / sub).is_dir() else []:
                     for doc in load_yaml(f):
                         obj = parse(doc, f"{sub}/{f.name}", expect=kind)
                         cat._add(obj, f"{sub}/{f.name}")
                         cat.paths[f"{obj.kind}/{obj.metadata.name}"] = str(f)
+                        cat.origins[f"{obj.kind}/{obj.metadata.name}"] = origin
                         if kind == "Trace":
                             cat.trace_dirs[obj.metadata.name] = f.parent
         return cat

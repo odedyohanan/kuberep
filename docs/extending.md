@@ -7,7 +7,7 @@ collectors and component functional checks. Every registry is a plain dict fille
 
 | extension point | mechanism | registry |
 |---|---|---|
-| Profile, Topology, Component, Scenario, Trace | YAML in a directory on `KUBEREP_CATALOG_PATH` | `kuberep.catalog.Catalog` |
+| Profile, Topology, Component, Scenario, Trace | YAML in the project's `.kuberep/` folder or a directory on `KUBEREP_CATALOG_PATH` | `kuberep.catalog.Catalog` |
 | scheduling stack | subclass `SchedulingStack`, `register()`; entry point `kuberep.stacks` or `KUBEREP_PLUGINS` | `kuberep.scheduling.STACKS` |
 | scenario runner | subclass `ScenarioRunner`, `@register_runner` | `kuberep.scenarios.RUNNERS` |
 | collector | subclass `Collector`, `@register_collector` | `kuberep.observe.collectors.COLLECTORS` |
@@ -17,9 +17,14 @@ collectors and component functional checks. Every registry is a plain dict fille
 
 ## User catalog directories
 
-`Catalog.load()` reads the built-in catalog first (`src/kuberep/catalog/`), then every directory in
-`KUBEREP_CATALOG_PATH` (separated by `os.pathsep`, i.e. `:` on macOS/Linux), in order. Each
-directory uses the same layout as the built-in catalog:
+`Catalog.load()` reads, in order:
+
+1. the built-in catalog (`src/kuberep/catalog/`);
+2. every directory in `KUBEREP_CATALOG_PATH` (separated by `os.pathsep`, i.e. `:` on macOS/Linux);
+3. the project folder `.kuberep/` (see below);
+4. directories passed as `Catalog.load(extra_dirs=[...])`.
+
+Each directory uses the same layout as the built-in catalog:
 
 ```
 my-catalog/
@@ -38,8 +43,25 @@ Rules:
 - Models are strict: unknown fields are rejected. `kuberep schema Profile` (also `Topology`,
   `Component`, `Scenario`, `Trace`, `Experiment`) prints the JSON Schema.
 - Later directories win: an entry with the same `metadata.name` as a built-in one replaces it.
+- `kuberep catalog list` marks entries that do not come from the built-in catalog with their origin
+  (`path`, `project`, `extra`); `--json` always includes an `origin` field.
 - `kuberep catalog validate` checks cross references (unknown components, scenarios and stacks,
   capability mismatches, `kind` backends with virtual pools and vice versa, traces).
+
+### Project folder
+
+A project keeps its own catalog entries in a `.kuberep/` folder, committed with the project, so every
+session (and every agent working in it) gets the same environments without setting a variable.
+KubeREP looks for it from the working directory upwards:
+
+- the nearest `.kuberep/` wins;
+- the search stops at the repository root (the first directory holding `.git`);
+- the home directory and anything above it are never searched, and KubeREP's state directory
+  (`KUBEREP_HOME`, default `~/.kuberep`) is never taken for a project folder;
+- `KUBEREP_PROJECT_DIR=<dir>` names the folder explicitly; `KUBEREP_PROJECT_DIR=none` turns
+  discovery off; `Catalog.load(project=False)` skips it in code.
+
+Discovery only reads YAML. It never imports Python code from the project.
 
 A minimal custom catalog with a topology, a profile and a batch scenario:
 

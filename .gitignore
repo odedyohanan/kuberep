@@ -13,3 +13,4 @@ build/
 .claude/worktrees/
 .venv*/
 uv.lock
+.handoff/

@@ -103,13 +103,16 @@ def catalog_list(kind: Annotated[str, typer.Argument(
         if table is None:
             raise typer.BadParameter("kind: profiles|scenarios|topologies|components|traces|stacks")
         rows = [{"name": n, "status": getattr(o, "status", None) and o.status.value,
+                 "origin": cat.origins.get(f"{o.kind}/{n}", "builtin"),
                  "description": o.metadata.description} for n, o in sorted(table.items())]
     if as_json:
         _out(rows, True)
         return
+    show_origin = any(r.get("origin", "builtin") != "builtin" for r in rows)
     for r in rows:
         status = f"[{r['status']}]" if r.get("status") else ""
-        typer.echo(f"{r['name']:<26} {status:<22} {r.get('description', '')}")
+        origin = f"{r['origin']:<10} " if show_origin else ""
+        typer.echo(f"{r['name']:<26} {status:<22} {origin}{r.get('description', '')}")
 
 
 @catalog_app.command("show")
@@ -126,6 +129,7 @@ def catalog_show(name: str, kind: Annotated[str, typer.Option(help="profile|scen
     if kind == "profile":
         data["resolved_topology"] = summarize(cat.resolve_topology(obj.spec.topology))
         data["source"] = cat.sources.get(f"Profile/{name}")
+    data["origin"] = cat.origins.get(f"{obj.kind}/{name}", "builtin")
     _out(data, as_json)
 
 

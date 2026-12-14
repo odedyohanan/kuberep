@@ -1,0 +1,113 @@
+# Iteration 1 plan: minimal core, project recipes, addons
+
+Status: in progress (2026-12-14). Step 1 done. Target: about two weeks of part-time work. No deadline.
+
+## Direction
+
+KubeREP becomes a **minimal, verified Kubernetes testbed that each project customises**:
+
+- **Core** (small, stable): backends (KWOK, kind, hybrid, existing), lifecycle (`up`, `reset`,
+  `down`), safety (isolated kubeconfig, loopback API servers, ownership labels), readiness and
+  verification, the trace format and replay, metric provenance.
+- **Recipe** (per project, per session): YAML files in the project's own `.kuberep/` folder. A recipe
+  extends a shipped profile and changes only what the project needs. An AI agent can write or edit
+  it inside a development session; KubeREP validates it before anything is created.
+- **Addons**: components that a recipe switches on. Either YAML only (today's `Component` format:
+  Kueue, Volcano, KAI, Chaos Mesh) or YAML plus a small Python plugin (a collector, a functional
+  check, a stack).
+
+The intended user is a developer who works through an AI agent (Claude Code first). The agent
+creates, resets and destroys environments several times a day, and tokens are the main cost. A
+prepared, verified environment behind a small CLI saves the agent from rebuilding and debugging the
+setup each time. When the agent needs something custom, it writes a recipe instead of a pile of
+scripts, and the recipe is reusable in the next session.
+
+The first consumer is the predictive-kubernetes-scheduler research project (PKS). Its Phase A
+testbed (KWOK cluster, trace replay, Parquet recording, external Prometheus and Grafana) moves into
+KubeREP, so PKS keeps only workload generators, models and evaluation. PKS uses the Python SDK
+(`Lab`); agents and people use the CLI. PKS is the first user, not the scope.
+
+### Split of responsibilities with PKS
+
+| Concern | Owner |
+|---|---|
+| Monte Carlo workload/trace generators, scenarios, models, evaluation | PKS |
+| Trace format, trace replay | KubeREP |
+| Cluster lifecycle, readiness, verification, cleanup | KubeREP |
+| Parquet recording of pod lifecycle and node state | KubeREP (recorder addon) |
+| Prometheus + Grafana outside the cluster | KubeREP (observability addon, optional) |
+
+## What already exists (reuse, do not rebuild)
+
+- Declarative YAML for `Profile`, `Topology`, `Component`, `Scenario`, `Trace`, `Experiment`
+  (`src/kuberep/config.py`), with strict validation and `kuberep schema`.
+- User catalog directories on `KUBEREP_CATALOG_PATH`; later directories override built-in entries
+  ([extending.md](../extending.md)).
+- Plugin registries for stacks, scenario runners, collectors and functional checks, loaded from entry
+  points or `KUBEREP_PLUGINS`.
+- Components with install, readiness, functional check and ordered uninstall.
+
+The gaps are small: a project folder is not discovered automatically, a profile cannot extend
+another, nothing runs outside the cluster, there is no Parquet output, and there is no single
+`verify` command.
+
+## Steps
+
+Each step is small, lands with unit tests, and keeps the existing 300 tests green. Cluster tests run
+only where a step touches a live cluster (marked **[cluster]**).
+
+1. **Project catalog discovery.** Load `./.kuberep/` (searching upwards to the repository root)
+   after the built-in catalog and `KUBEREP_CATALOG_PATH`, with the same layout and override rules.
+   `kuberep catalog` shows where each entry came from (built-in, path, project).
+2. **Profile `extends`.** `spec.extends: <profile>` with a defined merge: scalars replace, the
+   topology `parameters` map merges, the `components` and `collectors` lists replace, plus
+   `add_components` and `add_collectors` for appending. Cycles and unknown parents are errors.
+   `kuberep validate` prints the resolved profile with `--resolved`.
+3. **Project plugins, explicitly listed.** A recipe may list `plugins: [<file under .kuberep/plugins>]`.
+   They are imported only when that recipe is used, never by discovery alone, so a cloned repository
+   cannot run code just because KubeREP looked at it.
+4. **`kuberep verify`.** For a running environment: API reachable, nodes Ready, each component's
+   readiness and functional check. One line per check (`PASS`/`FAIL name: reason; fix: <command>`)
+   and `--json`. Exit code 0 only when everything passes. **[cluster]** for the end-to-end test.
+5. **Recorder addon.** A collector that writes Parquet: pod lifecycle events and node state samples,
+   one directory per run, every row tagged with run id and provenance (`observed`, `synthetic`,
+   `derived`). Ported from the PKS recorder; `pyarrow` as an optional extra. **[cluster]** smoke test.
+6. **Observability addon.** A new component install type `compose`: Prometheus and Grafana in
+   Docker Compose, outside the cluster, ports on loopback only, started with `up` and removed with
+   `down`, readiness by HTTP check. Ported from the PKS compose setup. **[cluster]** smoke test.
+7. **PKS proof.** In the PKS repository: a `.kuberep/` recipe (KWOK, node capacities, recorder,
+   observability) and the Phase A smoke test driven through `Lab`. Remove PKS's own testbed code only
+   after this passes. (A change in another repository; done in its own branch there.)
+8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
+   a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
+   one run and `down` without any change to KubeREP code. Record tokens, wall time and failures
+   (with `claude -p --output-format json`) as the first baseline.
+9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
+   format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
+
+## Done means
+
+- Two different recipes, from two different projects, run end to end: the PKS recipe (step 7) and a
+  recipe an agent wrote during a session (step 8).
+- Unit tests pass; the cluster tests named above pass on macOS arm64 with Colima.
+- The agent guide and `docs/extending.md` describe recipes, addons and project plugins.
+
+## Out of scope for this iteration
+
+- Consequence modelling (pods slowing down on overloaded KWOK nodes). Real consequences come from kind
+  mode.
+- Warm pools of pre-created environments.
+- Addons distributed as pip packages (entry points already work; no packaging work now).
+- Codex and Cursor wrappers for the agent guide.
+- New profiles. Profiles other than the scheduling ones stay `experimental`.
+
+## Risks
+
+- **`extends` merge rules become surprising.** Keep them few, document them in one table, and test
+  every rule.
+- **Compose outside the cluster depends on the Docker runtime.** Probe it in `doctor`; fail before
+  creating anything if it is missing.
+- **Porting the PKS recorder changes its numbers.** Run one PKS trace through both recorders and
+  compare row counts and timings before removing the PKS copy.
+- **Scope creep back towards a platform.** Anything not in the steps above goes to the next
+  iteration's list, not into this one.
