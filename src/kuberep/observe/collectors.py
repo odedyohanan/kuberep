@@ -99,3 +99,7 @@ def node_inventory(ctx: RunContext) -> list[dict[str, Any]]:
             "kubelet": n.status.node_info.kubelet_version if n.status.node_info else None,
         })
     return out
+
+
+# Collectors in their own modules register on import.
+from . import recorder as _recorder  # noqa: E402,F401

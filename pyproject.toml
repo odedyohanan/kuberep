@@ -13,7 +13,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "types-PyYAML"]
+dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "types-PyYAML", "pyarrow>=15"]
+datasets = ["pyarrow>=15"]  # the `recorder` collector writes Parquet
 
 [project.scripts]
 kuberep = "kuberep.cli:main"
