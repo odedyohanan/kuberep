@@ -1,0 +1,48 @@
+# KubeREP synthetic usage model: per-pod CPU and memory usage as a function of pod age.
+# Python twin and parameter meaning: kuberep.workloads.usage (tests keep the two in sync).
+# Units: CPU in millicores, memory in MiB. t = pod.SinceSecond(), seconds since creationTimestamp.
+#
+#   usage.kuberep.dev/<r>-profile   constant | ramp | square   (<r> is cpu or mem)
+#   usage.kuberep.dev/<r>-base, -peak, -period-s, -on-s
+#
+# Pods without the profile annotation report 1m CPU / 1Mi memory, like KWOK's default.
+# KubeREP always writes all five annotations per resource, so the map lookups below never miss.
+apiVersion: kwok.x-k8s.io/v1alpha1
+kind: ClusterResourceUsage
+metadata:
+  name: kuberep-usage
+spec:
+  usages:
+  - usage:
+      cpu:
+        expression: |
+          !("usage.kuberep.dev/cpu-profile" in pod.metadata.annotations) ? Quantity("1m") :
+          Quantity("1m") * (
+            pod.metadata.annotations["usage.kuberep.dev/cpu-profile"] == "ramp" ?
+              double(pod.metadata.annotations["usage.kuberep.dev/cpu-base"])
+              + (double(pod.metadata.annotations["usage.kuberep.dev/cpu-peak"]) - double(pod.metadata.annotations["usage.kuberep.dev/cpu-base"]))
+              * (pod.SinceSecond() < double(pod.metadata.annotations["usage.kuberep.dev/cpu-period-s"])
+                 ? pod.SinceSecond() / double(pod.metadata.annotations["usage.kuberep.dev/cpu-period-s"]) : 1.0)
+            : pod.metadata.annotations["usage.kuberep.dev/cpu-profile"] == "square" ?
+              (int(pod.SinceSecond()) % int(pod.metadata.annotations["usage.kuberep.dev/cpu-period-s"])
+                 < int(pod.metadata.annotations["usage.kuberep.dev/cpu-on-s"])
+               ? double(pod.metadata.annotations["usage.kuberep.dev/cpu-peak"])
+               : double(pod.metadata.annotations["usage.kuberep.dev/cpu-base"]))
+            : double(pod.metadata.annotations["usage.kuberep.dev/cpu-base"])
+          )
+      memory:
+        expression: |
+          !("usage.kuberep.dev/mem-profile" in pod.metadata.annotations) ? Quantity("1Mi") :
+          Quantity("1Mi") * (
+            pod.metadata.annotations["usage.kuberep.dev/mem-profile"] == "ramp" ?
+              double(pod.metadata.annotations["usage.kuberep.dev/mem-base"])
+              + (double(pod.metadata.annotations["usage.kuberep.dev/mem-peak"]) - double(pod.metadata.annotations["usage.kuberep.dev/mem-base"]))
+              * (pod.SinceSecond() < double(pod.metadata.annotations["usage.kuberep.dev/mem-period-s"])
+                 ? pod.SinceSecond() / double(pod.metadata.annotations["usage.kuberep.dev/mem-period-s"]) : 1.0)
+            : pod.metadata.annotations["usage.kuberep.dev/mem-profile"] == "square" ?
+              (int(pod.SinceSecond()) % int(pod.metadata.annotations["usage.kuberep.dev/mem-period-s"])
+                 < int(pod.metadata.annotations["usage.kuberep.dev/mem-on-s"])
+               ? double(pod.metadata.annotations["usage.kuberep.dev/mem-peak"])
+               : double(pod.metadata.annotations["usage.kuberep.dev/mem-base"]))
+            : double(pod.metadata.annotations["usage.kuberep.dev/mem-base"])
+          )

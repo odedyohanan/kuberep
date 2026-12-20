@@ -171,6 +171,12 @@ def scrape_targets(backend: str, containers: list[str]) -> tuple[str, list[dict[
     if by_role.get("kwok-controller"):
         jobs.append({"job_name": "kwok-controller",
                      "static_configs": [{"targets": [f"{by_role['kwok-controller']}:10247"]}]})
+        # Synthetic usage gauges (catalog/kwok/metrics.yaml): one target per node from KWOK's discovery.
+        jobs.append({"job_name": "kwok-usage",
+                     "http_sd_configs": [{"url": f"http://{by_role['kwok-controller']}:10247/discovery/prometheus",
+                                          "refresh_interval": "15s"}],
+                     "relabel_configs": [{"source_labels": ["__metrics_path__"],
+                                          "regex": "/metrics/nodes/[^/]+/metrics/kuberep", "action": "keep"}]})
     return api, jobs
 
 

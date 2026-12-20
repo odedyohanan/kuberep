@@ -144,6 +144,10 @@ class BatchRunner(ScenarioRunner):
         complete_on = str(p.get("complete_on", "completed"))
 
         wl = build_workload(ctx)
+        pod_jobs = [j.id for j in wl.jobs if j.object == "pod"]
+        if pod_jobs and not stack.POD_OBJECTS:
+            raise ConfigError(f"stack '{stack.NAME}' cannot run bare pods (object 'pod'), e.g. job {pod_jobs[0]}",
+                              hint="use the default stack, or object 'job'")
         ctx.artifacts.text("workload.jsonl", wl.to_jsonl())
         ctx.artifacts.json("workload-meta.json", {**wl.model_dump(mode="json", exclude={"jobs"}),
                                                   "checksum": wl.checksum(), "totals": wl.totals()})
@@ -152,6 +156,8 @@ class BatchRunner(ScenarioRunner):
         rctx.priority_classes = ensure_priority_classes(ctx, wl)
         stack_objs = stack.setup(ctx.kube, rctx, ctx.topology)
         notes: list[str] = []
+        if target == "real" and any(j.usage for j in wl.jobs):
+            notes.append("usage profiles ignored: they drive KWOK's synthetic usage on virtual nodes only")
         renders = []
         for job in wl.jobs:
             r = stack.render(job, rctx)

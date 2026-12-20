@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 blocked on a decision. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7a done; 7b (PKS recipe and smoke test) next. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -90,6 +90,32 @@ only where a step touches a live cluster (marked **[cluster]**).
       `observability`, `down`), with PKS pods labelled with the run label so the recorder sees them.
    (b) is a day of work and unblocks PKS now. (a) is the end state named in the plan ("KubeREP owns
    the trace format and replay").
+
+   **Decision (2026-12-20): option (a).** Step 7a design, KubeREP side:
+   - `Job.cpu_limit` / `Job.memory_limit` (optional). Requests stay `cpu` / `memory`.
+   - `Job.object`: `job` (default, batch/v1 Job) or `pod` (one bare pod, `replicas` must be 1).
+     Only the default stack renders bare pods; other stacks reject them with a clear error.
+   - `Job.usage`: optional `cpu` and `memory` profiles `{profile: constant|ramp|square, base, peak,
+     period_s, on_s}` (CPU in millicores, memory in MiB), the PKS usage model. Rendered as pod
+     annotations `usage.kuberep.dev/<cpu|mem>-<field>`; virtual targets only (a note on real ones).
+   - KubeREP-owned KWOK config in `catalog/kwok/`: a `kuberep-pod-complete-bare` Stage (bare pods
+     complete after the `kuberep.dev/run-duration` annotation, timer from Running, no jitter), a
+     ClusterResourceUsage with the CEL usage model, and a Metric exposing
+     `kuberep_{pod,node}_{cpu_usage_cores,memory_usage_bytes}` gauges. Loaded with `--config` on
+     standalone KWOK and applied on hybrid.
+   - Observability scrapes those gauges through the KWOK controller's HTTP service discovery.
+   - `kuberep.workloads.usage`: the same functions in Python (`value_at`), tested against the CEL.
+   - PKS side: its trace writer emits a BatchWorkload JSON (one `pod` job per trace row) and calls
+     `Lab.run(..., workload_file=...)`. Done in a PKS branch.
+
+   **7a result (2026-12-20).** Done as designed, plus `kuberep run --workload-file`. Finding:
+   kwokctl passes only Stages from `--config` files to the controller and silently drops
+   ClusterResourceUsage and Metric. Standalone KWOK now enables those two CRDs and applies the files
+   through the API after create. `tests/integration/test_bare_pods_usage.py` (KWOK, about 1 min):
+   three bare pods run their declared 20 s, and their usage gauges reach Prometheus through the
+   observability addon. PKS branch `kuberep-workload` adds `pks.workload.kuberep_workload` (trace to
+   workload file, with a usage parity test against KubeREP). Left for 7b: the PKS recipe and the
+   smoke test through `Lab`, then removing PKS's own testbed code.
 8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures

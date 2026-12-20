@@ -448,6 +448,8 @@ def run(
     smoke: Annotated[bool, typer.Option("--smoke", help="use the scenario's small smoke variant")] = False,
     timeout: Annotated[float | None, typer.Option("--timeout")] = None,
     trace: Annotated[str | None, typer.Option("--trace", help="replay a catalog trace as the workload")] = None,
+    workload_file: Annotated[Path | None, typer.Option(
+        "--workload-file", help="replay a BatchWorkload JSON file (docs/workloads.md)")] = None,
     reset_first: Annotated[bool, typer.Option("--reset", help="reset experiment state before running")] = False,
     results: Annotated[Path | None, typer.Option("--results", help="artifact base directory [default: ./results]")] = None,
     env: EnvOpt = None,
@@ -462,6 +464,10 @@ def run(
 
     if timeout is not None and timeout <= 0:
         raise typer.BadParameter("--timeout must be positive")
+    if trace and workload_file:
+        raise typer.BadParameter("--trace and --workload-file are alternatives")
+    source = "trace" if trace else "file" if workload_file else "synthetic"
+    wfile = str(workload_file.resolve()) if workload_file else None
     if experiment is not None:
         if scenario or param or smoke:
             raise typer.BadParameter("--scenario/--param/--smoke cannot be combined with an experiment file; "
@@ -475,6 +481,8 @@ def run(
             exp.execution.timeout = int(timeout)
         if trace:
             exp.workload.source, exp.workload.trace = "trace", trace
+        if wfile:
+            exp.workload.source, exp.workload.file = "file", wfile
         if reset_first:
             exp.execution.reset_before_run = True
         if results is not None:
@@ -494,7 +502,7 @@ def run(
         lab = _lab(env)
         lab.results_dir = results or Path("./results")
         result = lab.run(scenario, seed=seed, parameters=_params(param), smoke=smoke, timeout=timeout,
-                         workload_source="trace" if trace else "synthetic", trace=trace,
+                         workload_source=source, trace=trace, workload_file=wfile,
                          reset_before_run=reset_first)
     _out(result.summary_dict() if as_json else result.summary(), as_json)
     if not result.ok:

@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import time
+from functools import partial
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,7 +16,7 @@ from ..safety import api_servers, assert_local_cluster, default_kubeconfig_paths
 from ..topology import kwok_nodes
 from . import docker
 from .base import Backend
-from .hybrid import kwok_stage_files
+from .hybrid import kwok_stage_files, kwok_usage_files
 
 log = logging.getLogger("kuberep.backends.kwok")
 
@@ -153,6 +154,7 @@ class KwokBackend(Backend):
         return self._short in proc.stdout.split() or bool(self.containers())
 
     def create(self) -> None:
+        created = False
         if not self.exists():
             port = docker.free_host_port()
             # No --wait: kwokctl's wait exits 0 even after 5 minutes of a crash-looping apiserver.
@@ -160,8 +162,12 @@ class KwokBackend(Backend):
             args = ["create", "cluster", "--runtime", "docker",
                     "--kubeconfig", self._scratch_kubeconfig,
                     "--kube-apiserver-port", str(port)]
+            # kwokctl hands only Stages from --config files to the controller; the usage model and
+            # its gauges go through the API (applied below), so their CRDs must be enabled.
             for f in kwok_stage_files():
                 args += ["--config", str(f)]
+            args += ["--enable-crds", "ClusterResourceUsage,Metric"]
+            created = True
             write_loopback_docker_shim(self._shim_dir)
             self._kwokctl(*args)
         src = self.state.dir / "kwok" / "clusters" / self._short / "kubeconfig.yaml"
@@ -172,6 +178,16 @@ class KwokBackend(Backend):
         assert_local_cluster(self.kubeconfig)
         self.wait_apiserver()
         self.assert_owns_api_port()
+        if created:
+            self.apply_usage_model()
+
+    def apply_usage_model(self) -> None:
+        """KubeREP's synthetic usage model and gauges (catalog/kwok/usage.yaml, metrics.yaml)."""
+        kube = self.kube()
+        for crd in ("clusterresourceusages.kwok.x-k8s.io", "metrics.kwok.x-k8s.io"):
+            kube.wait_for(f"{crd} CRD", partial(kube.crd_exists, crd), timeout=120, interval=1)
+        for f in kwok_usage_files():
+            kube.apply_file(str(f))
 
     def wait_apiserver(self, timeout: float = 300) -> float:
         """Wait until the apiserver serves kube-system; fail fast (with a diagnosis) if its container crash-loops."""

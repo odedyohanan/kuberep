@@ -8,6 +8,7 @@ class DefaultStack(SchedulingStack):
     NAME = "default"
     DESCRIPTION = "Upstream kube-scheduler + batch/v1 Job controller, no admission or queueing layer"
     COMPONENTS: list[str] = []
+    POD_OBJECTS = True
     LAYERS = {
         "admission": None,
         "queue_manager": None,
@@ -28,6 +29,9 @@ class DefaultStack(SchedulingStack):
             notes.append(f"{job.id}: min_available={job.min_available} ignored (no gang scheduling)")
         if job.queue:
             notes.append(f"{job.id}: queue '{job.queue}' ignored (no queue manager)")
+        if job.object == "pod":
+            notes.append("bare pods (object 'pod') are not replaced when preempted or evicted")
+            return Rendered([self.bare_pod(job, ctx)], notes)
         obj = {
             "apiVersion": "batch/v1",
             "kind": "Job",

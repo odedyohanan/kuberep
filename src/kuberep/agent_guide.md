@@ -15,6 +15,8 @@ touches ~/.kube/config. Add `--json` to any command for machine-readable output.
 4. Use it: `kubectl --kubeconfig "$(kuberep kubeconfig -e ENV)" ...`, or
    `kuberep run -e ENV --scenario NAME --seed N [--smoke] [-p KEY=VALUE]` (`--smoke`: small size;
    results in ./results/<run-id>/). `homogeneous-batch` is the baseline batch scenario.
+   `--workload-file W.json` replays your own workload (bare pods, limits, synthetic usage; the
+   profile needs `file` in `workload_sources`; format: docs/workloads.md).
 5. Between tasks: `kuberep reset -e ENV -y` (keeps the cluster; much faster than recreating).
 6. Done: `kuberep down -e ENV -y`. `kuberep status --all` lists environments.
 

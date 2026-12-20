@@ -1,0 +1,51 @@
+# KubeREP stage: completes bare pods (Job.object "pod"). KWOK's upstream pod-complete stage only
+# completes Job-owned pods.
+#
+# A Running pod with the annotation `kuberep.dev/run-duration` (Go duration, e.g. "347000ms") moves to
+# Succeeded after exactly that long. The timer starts when the pod is Running, so the annotation is the
+# pod's running time. No jitter: all randomness belongs to the seeded workload. Job pods do not carry
+# the annotation, so they never match.
+#
+# The status template is kwok v0.8.0 kustomize/stage/pod/fast/pod-complete.yaml (Apache License 2.0,
+# see ../vendor/kwok-v0.8.0/LICENSE).
+apiVersion: kwok.x-k8s.io/v1alpha1
+kind: Stage
+metadata:
+  name: kuberep-pod-complete-bare
+spec:
+  resourceRef:
+    apiGroup: v1
+    kind: Pod
+  selector:
+    matchExpressions:
+    - key: '.metadata.deletionTimestamp'
+      operator: 'DoesNotExist'
+    - key: '.status.phase'
+      operator: 'In'
+      values:
+      - 'Running'
+    - key: '.metadata.annotations["kuberep.dev/run-duration"]'
+      operator: 'Exists'
+  delay:
+    durationFrom:
+      expressionFrom: '.metadata.annotations["kuberep.dev/run-duration"]'
+  next:
+    statusTemplate: |
+      {{ $now := Now }}
+      {{ $root := . }}
+      containerStatuses:
+      {{ range $index, $item := .spec.containers }}
+      {{ $origin := index $root.status.containerStatuses $index }}
+      - image: {{ $item.image | Quote }}
+        name: {{ $item.name | Quote }}
+        ready: false
+        restartCount: 0
+        started: false
+        state:
+          terminated:
+            exitCode: 0
+            finishedAt: {{ $now | Quote }}
+            reason: Completed
+            startedAt: {{ $origin.state.running.startedAt | Quote }}
+      {{ end }}
+      phase: Succeeded

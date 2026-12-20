@@ -38,7 +38,9 @@ def test_unknown_handler() -> None:
 def test_kwok_targets_cover_the_control_plane() -> None:
     api, jobs = ext.scrape_targets("kwok", KWOK_CONTAINERS)
     assert api == "kwok-kuberep-t-kube-apiserver"
-    targets = {j["job_name"]: j["static_configs"][0]["targets"][0] for j in jobs}
+    targets = {j["job_name"]: j["static_configs"][0]["targets"][0] for j in jobs if "static_configs" in j}
+    usage = next(j for j in jobs if j["job_name"] == "kwok-usage")
+    assert usage["http_sd_configs"][0]["url"] == "http://kwok-kuberep-t-kwok-controller:10247/discovery/prometheus"
     assert targets == {
         "prometheus": "localhost:9090",
         "kube-apiserver": "kwok-kuberep-t-kube-apiserver:6443",
@@ -80,7 +82,7 @@ def test_render_compose_is_loopback_only(tmp_path: Path) -> None:
     assert doc["networks"]["cluster"] == {"external": True, "name": "kwok-kuberep-t"}
     prom = yaml.safe_load((tmp_path / "prometheus" / "prometheus.yaml").read_text())
     assert prom["global"]["external_labels"] == {"kuberep_env": "t", "kuberep_backend": "kwok"}
-    assert len(prom["scrape_configs"]) == 5
+    assert len(prom["scrape_configs"]) == 6
     ds = yaml.safe_load((tmp_path / "grafana" / "datasources" / "prometheus.yaml").read_text())
     assert ds["datasources"][0]["url"] == "http://prometheus:9090"
 

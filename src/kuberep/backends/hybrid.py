@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from pathlib import Path
 
 from ..config import Capability
@@ -8,6 +9,7 @@ from ..topology import NODE_KIND_LABEL, kwok_nodes
 from .kind import KindBackend
 
 VENDOR = Path(__file__).resolve().parent.parent / "catalog" / "vendor" / "kwok-v0.8.0"
+KUBEREP_KWOK = Path(__file__).resolve().parent.parent / "catalog" / "kwok"
 KWOK_NAMESPACE = "kube-system"
 SYSTEM_DAEMONSETS = ("kindnet", "kube-proxy")
 LARGE_FLEET_NODES = 250
@@ -20,7 +22,13 @@ def kwok_stage_files() -> list[Path]:
     The general pod stages honour per-pod annotations, notably
     ``pod-complete.stage.kwok.x-k8s.io/delay`` which Kuberep uses for simulated job durations.
     """
-    return [VENDOR / "stage-node.yaml"] + sorted(VENDOR.glob("pod-general-*.yaml"))
+    return ([VENDOR / "stage-node.yaml"] + sorted(VENDOR.glob("pod-general-*.yaml"))
+            + [KUBEREP_KWOK / "pod-complete-bare.yaml"])
+
+
+def kwok_usage_files() -> list[Path]:
+    """KubeREP's synthetic usage model (ClusterResourceUsage) and its usage gauges (Metric)."""
+    return [KUBEREP_KWOK / "usage.yaml", KUBEREP_KWOK / "metrics.yaml"]
 
 
 class HybridBackend(KindBackend):
@@ -43,6 +51,10 @@ class HybridBackend(KindBackend):
             "Stage CRD", lambda: kube.crd_exists("stages.kwok.x-k8s.io"), timeout=120, interval=1
         )
         for f in kwok_stage_files():
+            kube.apply_file(str(f))
+        for crd in ("clusterresourceusages.kwok.x-k8s.io", "metrics.kwok.x-k8s.io"):
+            kube.wait_for(f"{crd} CRD", partial(kube.crd_exists, crd), timeout=120, interval=1)
+        for f in kwok_usage_files():
             kube.apply_file(str(f))
         kube.wait_for(
             "kwok-controller deployment",

@@ -178,7 +178,7 @@ KubeREP reproduces **inputs**, not timings. With the same seed, catalog and vers
 
 - [Architecture](docs/architecture/overview.md) and [metrics and provenance](docs/architecture/metrics.md)
 - [Extending KubeREP](docs/extending.md): catalog entries, scheduling stacks, scenarios, collectors
-- [Traces](docs/traces.md) · [Datasets](docs/datasets.md) · [Troubleshooting](docs/troubleshooting.md)
+- [Traces](docs/traces.md) · [Workload files](docs/workloads.md) · [Datasets](docs/datasets.md) · [Troubleshooting](docs/troubleshooting.md)
 - [Architecture decision records](docs/adr/) · [Engineering records](docs/engineering/)
 
 ## License

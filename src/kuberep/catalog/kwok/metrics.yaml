@@ -1,0 +1,50 @@
+# KubeREP usage gauges: instantaneous synthetic usage from the KWOK usage model (usage.yaml).
+# Synthetic values, never hardware measurements. Served by the KWOK controller per node; Prometheus
+# finds the targets through the controller's HTTP service discovery (/discovery/prometheus).
+kind: Metric
+apiVersion: kwok.x-k8s.io/v1alpha1
+metadata:
+  name: kuberep-usage
+spec:
+  path: "/metrics/nodes/{nodeName}/metrics/kuberep"
+  metrics:
+  - name: kuberep_pod_cpu_usage_cores
+    dimension: pod
+    help: Synthetic instantaneous CPU usage of the pod in cores (KWOK usage model)
+    kind: gauge
+    labels:
+    - name: namespace
+      value: 'pod.metadata.namespace'
+    - name: pod
+      value: 'pod.metadata.name'
+    - name: node
+      value: 'node.metadata.name'
+    value: 'pod.Usage("cpu")'
+  - name: kuberep_pod_memory_usage_bytes
+    dimension: pod
+    help: Synthetic instantaneous memory usage of the pod in bytes (KWOK usage model)
+    kind: gauge
+    labels:
+    - name: namespace
+      value: 'pod.metadata.namespace'
+    - name: pod
+      value: 'pod.metadata.name'
+    - name: node
+      value: 'node.metadata.name'
+    value: 'pod.Usage("memory")'
+  - name: kuberep_node_cpu_usage_cores
+    dimension: node
+    help: Synthetic instantaneous CPU usage of the node in cores (sum over its pods)
+    kind: gauge
+    labels:
+    - name: node
+      value: 'node.metadata.name'
+    value: 'node.Usage("cpu")'
+  - name: kuberep_node_memory_usage_bytes
+    dimension: node
+    help: Synthetic instantaneous memory usage of the node in bytes (sum over its pods)
+    kind: gauge
+    labels:
+    - name: node
+      value: 'node.metadata.name'
+    value: 'node.Usage("memory")'

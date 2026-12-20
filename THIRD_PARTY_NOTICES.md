@@ -14,6 +14,8 @@ listed in `docs/research/licensing.md`.
   - `stage-node.yaml`: the two Node stages extracted verbatim from `stage-fast.yaml`.
   - `pod-general-*.yaml`: `kustomize/stage/pod/general/*.yaml` at v0.8.0, unmodified.
 - Full license text: `src/kuberep/catalog/vendor/kwok-v0.8.0/LICENSE` (copied from the tag).
+- `src/kuberep/catalog/kwok/pod-complete-bare.yaml` (KubeREP's own stage) reuses the status template of
+  `kustomize/stage/pod/fast/pod-complete.yaml` at v0.8.0; its selector and delay are KubeREP's.
 
 ## Bundled trace excerpts (CC BY 4.0)
 

@@ -34,6 +34,9 @@ KWOK_ZERO_DELAY_ANNOTATIONS = {
     for stage in ("pod-create", "pod-ready", "pod-init-container-running", "pod-init-container-completed")
     for key in ("delay", "jitter-delay")
 } | {"pod-delete.stage.kwok.x-k8s.io/delay": "0ms"}
+# Bare pods have no Job owner, so KWOK's upstream pod-complete stage ignores them. KubeREP's own
+# stage (catalog/kwok/pod-complete-bare.yaml) completes them this long after they turn Running.
+RUN_DURATION_ANNOTATION = "kuberep.dev/run-duration"
 PAUSE_IMAGE = "registry.k8s.io/pause:3.10"
 SLEEP_IMAGE = "busybox:1.36"
 
@@ -71,6 +74,7 @@ class SchedulingStack(ABC):
     LAYERS: ClassVar[dict[str, str | None]] = {}
     SEMANTICS: ClassVar[list[str]] = []  # documented differences shown in comparisons
     SCHEDULER_NAME: ClassVar[str] = "default-scheduler"
+    POD_OBJECTS: ClassVar[bool] = False  # can render Job.object == "pod" (bare pods)
 
     def setup(self, kube: Kube, ctx: RenderContext, topology: Any) -> list[dict[str, Any]]:
         """Create stack-level experiment objects (queues, flavors). Returns created objects."""
@@ -123,6 +127,10 @@ class SchedulingStack(ABC):
         if job.gpus:
             requests[job.gpu_resource] = str(job.gpus)
             limits[job.gpu_resource] = str(job.gpus)  # extended resources require limits == requests
+        if job.cpu_limit:
+            limits["cpu"] = job.cpu_limit
+        if job.memory_limit:
+            limits["memory"] = job.memory_limit
         annotations: dict[str, str] = {}
         tolerations: list[dict[str, Any]] = []
         node_selector = dict(job.node_selector)
@@ -131,6 +139,8 @@ class SchedulingStack(ABC):
             annotations.update(KWOK_ZERO_DELAY_ANNOTATIONS)
             annotations[KWOK_DELAY_ANNOTATION] = dur
             annotations[KWOK_JITTER_ANNOTATION] = dur  # jitter == delay -> deterministic duration
+            if job.usage:
+                annotations.update(job.usage.annotations())
             tolerations.append(KWOK_TOLERATION)
             node_selector.setdefault(NODE_KIND_LABEL, "virtual")
             container = {"name": "work", "image": PAUSE_IMAGE}
@@ -159,3 +169,17 @@ class SchedulingStack(ABC):
             "metadata": {"labels": SchedulingStack.labels(job, ctx), "annotations": annotations},
             "spec": spec,
         }
+
+    @staticmethod
+    def bare_pod(job: Job, ctx: RenderContext, scheduler_name: str = "default-scheduler") -> dict[str, Any]:
+        """One pod without a job controller (Job.object == "pod")."""
+        tpl = SchedulingStack.pod_template(job, ctx, scheduler_name)
+        meta = tpl["metadata"]
+        if ctx.target == "virtual":
+            ann = meta["annotations"]
+            dur = ann.pop(KWOK_DELAY_ANNOTATION)
+            ann.pop(KWOK_JITTER_ANNOTATION)
+            ann[RUN_DURATION_ANNOTATION] = dur
+        meta["name"] = SchedulingStack.object_name(job, ctx)
+        meta["namespace"] = ctx.namespace
+        return {"apiVersion": "v1", "kind": "Pod", "metadata": meta, "spec": tpl["spec"]}
