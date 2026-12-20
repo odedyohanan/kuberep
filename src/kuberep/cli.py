@@ -301,6 +301,14 @@ def verify(env: EnvOpt = None,
         raise typer.Exit(1)
 
 
+@app.command("agent-guide")
+def agent_guide() -> None:
+    """Print the short usage contract for AI coding agents (also shipped as a skill / AGENTS.md block)."""
+    from importlib.resources import files
+
+    typer.echo(files("kuberep").joinpath("agent_guide.md").read_text().rstrip())
+
+
 def _lab_destructive(env: str | None, yes: bool, what: str):
     """Resolve the env for a destructive command; implicit selection only when unambiguous (K-ARCH-18)."""
     from .errors import ConfigError

@@ -1,0 +1,50 @@
+---
+name: kuberep
+description: Create, verify, reset and destroy local Kubernetes test clusters (KWOK, kind) with KubeREP instead of writing setup scripts. Use when a task needs a Kubernetes cluster, a scheduler stack (Kueue, Volcano, KAI), scheduling experiments or a Parquet dataset of pod placements.
+---
+
+# KubeREP: local Kubernetes test environments for agents
+
+Use KubeREP instead of writing kind/kwokctl/helm setup scripts. It creates verified local clusters
+(KWOK virtual nodes, kind, or both), installs scheduling stacks, runs seeded workloads, and never
+touches ~/.kube/config. Add `--json` to any command for machine-readable output.
+
+## Loop
+1. `kuberep catalog list profiles` - pick a profile (or write a recipe, below).
+2. `kuberep up PROFILE --name ENV` - create it (KWOK ~15 s, kind ~1-2 min).
+3. `kuberep verify -e ENV` - one PASS/FAIL line per check; exit 1 on failure. On FAIL, run the
+   `fix:` command it prints, then verify again. Do not debug the cluster by hand first.
+4. Use it: `kubectl --kubeconfig "$(kuberep kubeconfig -e ENV)" ...`, or
+   `kuberep run -e ENV --scenario NAME --seed N [-p KEY=VALUE]` (results in ./results/<run-id>/).
+5. Between tasks: `kuberep reset -e ENV -y` (keeps the cluster; much faster than recreating).
+6. Done: `kuberep down -e ENV -y`. `kuberep status --all` lists environments.
+
+## Recipes (per project, committed)
+Put YAML in `.kuberep/profiles/` at the repository root. KubeREP finds it from any subdirectory.
+```yaml
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata: {name: my-env}
+spec:
+  extends: scheduler-large-scale        # any profile from `kuberep catalog list profiles`
+  topology: {parameters: {fleet.count: 20}}
+  add_components: [observability]       # from `kuberep catalog list components`
+  add_collectors: [recorder]            # Parquet dataset per run (needs kuberep[datasets])
+```
+Check it with `kuberep catalog validate` and `kuberep catalog show my-env`. Lists replace the parent's,
+`add_*` appends, and maps merge. Unknown fields are errors.
+
+## Addons
+- Components (`kuberep component install NAME -e ENV`): observability (Prometheus + Grafana next to
+  the cluster; URLs in `kuberep status`). On kind/hybrid profiles also kueue, volcano, kai-scheduler
+  and chaos-mesh.
+- Collectors (in the profile): kubernetes-events, node-inventory, recorder.
+- Project Python plugins: `.kuberep/plugins/x.py`, listed in the profile as `plugins: [x.py]`.
+
+## Rules
+- KWOK pods never run containers. Their running/finished times are simulated, and results label
+  them `synthetic`.
+- Exit codes: 0 ok, 1 failure, 2 invalid configuration, 3 missing tool, 4 refused for safety.
+  Errors print `error:` and a `hint:`, and with `--json` they are `{ok: false, error, type, hint}`.
+- Image pulls fail with x509 behind a TLS-intercepting proxy: set `KUBEREP_EXTRA_CA_FILE=<ca.pem>`.
+- `kuberep doctor` checks local tools. `kuberep diagnostics -e ENV -o DIR` collects logs and events.

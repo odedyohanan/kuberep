@@ -69,6 +69,7 @@ KWOK fakes their lifecycle, so their runtime is **simulated** and reported that 
 # Environments (persistent until `down`; isolated kubeconfig, never touches ~/.kube/config)
 kuberep up scheduler-large-scale -t fleet.count=200    # override a topology pool
 kuberep status
+kuberep verify                                         # PASS/FAIL per check with a fix; exit 1 on failure
 kubectl --kubeconfig "$(kuberep kubeconfig)" get nodes
 kuberep run --scenario batch-burst --seed 7 -p jobs=200
 kuberep run --scenario trace-replay --trace google-2011-sample --seed 11
@@ -96,6 +97,30 @@ kuberep traces list
 ```
 
 Add `--json` for machine-readable output and `-v` to log every external command.
+
+## Project recipes and AI agents
+
+A project can keep its own environments in a `.kuberep/` folder at its root. A recipe extends a
+shipped profile and adds what the project needs:
+
+```yaml
+# .kuberep/profiles/my-env.yaml
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata: {name: my-env}
+spec:
+  extends: scheduler-large-scale
+  topology: {parameters: {fleet.count: 20}}
+  add_components: [observability]   # Prometheus + Grafana next to the cluster
+  add_collectors: [recorder]        # Parquet dataset per run (pip install 'kuberep[datasets]')
+```
+
+`kuberep up my-env` then works from anywhere in the project. See [docs/extending.md](docs/extending.md).
+
+KubeREP is meant to be driven by coding agents. `kuberep agent-guide` prints a usage contract of
+about 45 lines. The same text ships as a Claude Code skill
+([integrations/claude-code/skills/kuberep/](integrations/claude-code/skills/kuberep/SKILL.md)) and as
+an [AGENTS.md block](integrations/AGENTS.md) for other agents.
 
 ## Python SDK
 
@@ -153,7 +178,7 @@ KubeREP reproduces **inputs**, not timings. With the same seed, catalog and vers
 
 - [Architecture](docs/architecture/overview.md) and [metrics and provenance](docs/architecture/metrics.md)
 - [Extending KubeREP](docs/extending.md): catalog entries, scheduling stacks, scenarios, collectors
-- [Traces](docs/traces.md) · [Troubleshooting](docs/troubleshooting.md)
+- [Traces](docs/traces.md) · [Datasets](docs/datasets.md) · [Troubleshooting](docs/troubleshooting.md)
 - [Architecture decision records](docs/adr/) · [Engineering records](docs/engineering/)
 
 ## License

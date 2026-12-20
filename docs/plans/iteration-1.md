@@ -78,6 +78,18 @@ only where a step touches a live cluster (marked **[cluster]**).
 7. **PKS proof.** In the PKS repository: a `.kuberep/` recipe (KWOK, node capacities, recorder,
    observability) and the Phase A smoke test driven through `Lab`. Remove PKS's own testbed code only
    after this passes. (A change in another repository; done in its own branch there.)
+
+   **Blocked on decisions (found 2026-12-20).** PKS replays its trace as *bare pods* that carry
+   limits and synthetic CPU/memory usage profiles (KWOK ResourceUsage through annotations).
+   KubeREP's workload model submits *batch/v1 Jobs* with requests and a duration only. A recipe alone
+   cannot run the PKS smoke test. Options:
+   a. Extend KubeREP's workload model: optional `limits`, a `pod` workload kind (bare pods), and a
+      `usage` profile that the KWOK backend turns into ResourceUsage. PKS writes its trace in that
+      format and calls `Lab.run(..., workload_file=...)`.
+   b. Keep PKS's replayer and use KubeREP only for the environment (`Lab.up`, `verify`, `recorder`,
+      `observability`, `down`), with PKS pods labelled with the run label so the recorder sees them.
+   (b) is a day of work and unblocks PKS now. (a) is the end state named in the plan ("KubeREP owns
+   the trace format and replay").
 8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures
