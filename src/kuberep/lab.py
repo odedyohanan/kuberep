@@ -779,6 +779,15 @@ class Lab:
                 info["api_error"] = str(exc)
         return info
 
+    def verify(self, *, quick: bool = False) -> dict[str, Any]:
+        """Check the environment is usable now (see kuberep.verify). Never raises for a failed check.
+
+        Returns ``{"ok", "passed", "failed", "skipped", "checks": [{name, ok, detail, fix, skipped}]}``.
+        """
+        from .verify import run_checks, summary
+
+        return summary(run_checks(self, quick=quick))
+
     def diagnostics(self, out: str | Path) -> list[str]:
         # include deployed components' namespaces so controller logs are in the bundle
         namespaces = [WORKLOAD_NAMESPACE] + [d["namespace"] for d in self.state.deployed if d.get("namespace")]

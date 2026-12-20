@@ -172,6 +172,7 @@ hybrid environments do not use this mechanism: kind assigns the API server port.
 
 ```bash
 kuberep status --all            # name, profile, backend, status, stack for every environment
+kuberep verify -e NAME          # one PASS/FAIL line per check (state, api, nodes, components) with a fix
 kuberep status -e NAME          # details; `api_error` if the API server does not answer
 kuberep down -e NAME -y         # destroy the cluster (if it still exists) and forget the environment
 ```
@@ -361,3 +362,27 @@ Validated: a 3-node kind cluster and a hybrid cluster with 100 virtual nodes wer
 again after `kuberep stop` / `kuberep start` (start 4-6 s). Node IPs are not guaranteed to be
 kept across a Docker daemon restart; if nodes stay NotReady after `kuberep start`, recreate the
 environment (`kuberep down` + `kuberep up`). kwok clusters are not affected.
+
+## `kuberep verify`
+
+`kuberep verify [-e ENV] [--quick] [--json]` checks that an environment is usable now. It does not
+wait or retry. It prints one line per check and exits 1 if any check fails:
+
+```
+PASS state: ready
+PASS api: v1.36.1
+FAIL nodes: 4/5 Ready (not ready: kwok-fleet-3); fix: kuberep diagnostics -e tiny
+PASS component:kueue: ready, functional check: ...
+verify tiny: FAILED (3 passed, 1 failed, 0 skipped)
+```
+
+| check | passes when | usual fix |
+|---|---|---|
+| `state` | the environment is recorded as `ready` | `kuberep start -e ENV` (stopped), or recreate it |
+| `api` | the API server answers (managed envs: and carries this env's identity marker) | `kuberep start -e ENV` |
+| `nodes` | every node is Ready and at least the topology's node count exists | `kuberep diagnostics -e ENV` |
+| `component:NAME` | CRDs exist, deployments are available, webhook services have endpoints, then the functional check passes once (`--quick` skips it) | `kuberep diagnostics -e ENV` |
+
+If the API is unreachable, the later checks are reported as `SKIP`. `--json` returns
+`{env, ok, passed, failed, skipped, checks: [{name, ok, detail, fix, skipped}]}`, and the SDK
+returns the same from `Lab.verify()`.

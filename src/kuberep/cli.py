@@ -280,6 +280,27 @@ def status(env: EnvOpt = None, all_: Annotated[bool, typer.Option("--all", help=
     _out(_lab(env).status(), as_json)
 
 
+@app.command()
+def verify(env: EnvOpt = None,
+           quick: Annotated[bool, typer.Option("--quick", help="skip component functional checks")] = False,
+           as_json: JsonOpt = False) -> None:
+    """Check that the environment is usable now: one PASS/FAIL line per check, with a fix. Exit 1 on failure."""
+    from .verify import run_checks, summary
+
+    lab = _lab(env)
+    checks = run_checks(lab, quick=quick)
+    result = summary(checks)
+    if as_json:
+        _out({"env": lab.name, **result}, True)
+    else:
+        for c in checks:
+            typer.echo(c.line())
+        typer.echo(f"verify {lab.name}: {'ok' if result['ok'] else 'FAILED'} "
+                   f"({result['passed']} passed, {result['failed']} failed, {result['skipped']} skipped)")
+    if not result["ok"]:
+        raise typer.Exit(1)
+
+
 def _lab_destructive(env: str | None, yes: bool, what: str):
     """Resolve the env for a destructive command; implicit selection only when unambiguous (K-ARCH-18)."""
     from .errors import ConfigError

@@ -55,6 +55,9 @@ def test_volcano_then_kueue_then_default_in_place(lab: Lab):
     chk = lab._switch_check
     assert chk["removed"] == ["volcano"] and chk["leftovers"] == [] and chk["fallback"] is None
     assert not any(w.startswith("volcano-") for w in _webhooks(lab))
+    v = lab.verify()  # readiness + Kueue's functional check (admits a throw-away Job)
+    assert v["ok"], v
+    assert any(c["name"] == "component:kueue" and "functional check" in c["detail"] for c in v["checks"])
     r = lab.run("mixed-job-sizes", seed=7, smoke=True)
     _assert_ok(r)
     assert r.metric("admission_wait_s").provenance == "measured"
