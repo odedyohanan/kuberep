@@ -171,3 +171,14 @@ def test_catalog_show_prints_resolved_profile(project: Path) -> None:
     assert data["spec"]["extends"] == BASE
     assert data["spec"]["backend"] == "kwok"
     assert data["origin"] == "project"
+
+
+def test_topology_change_drops_measured_totals(project: Path) -> None:
+    _profile(project, "same", {"extends": BASE})
+    _profile(project, "resized", {"extends": BASE, "topology": {"parameters": {"fleet.count": 10}}})
+    cat = Catalog.load()
+    base = cat.profile(BASE).spec.resources
+    assert cat.profile("same").spec.resources == base
+    resized = cat.profile("resized").spec.resources
+    assert "memory" not in resized and "startup_seconds" not in resized
+    assert resized["memory_per_virtual_node"] == base["memory_per_virtual_node"]

@@ -103,6 +103,14 @@ only where a step touches a live cluster (marked **[cluster]**).
    tokens, 13 tool calls, 107 s. Three of its lookups failed. The guide did not mention `--smoke`,
    `catalog show --kind`, which base profile to choose, or where the dataset is written, and
    `verify` did not check the recorder's `pyarrow` dependency. All five are fixed; see run 2 below.
+
+   **Run 2 (same day, improved guide, fresh project).** Same recipe, every command succeeded the
+   first time: 7 tool calls, about 61k tokens, 80 s, 0 failures (run 1: 13 calls, 67k tokens, 107 s,
+   3 failures). Most of the token count is the agent's fixed overhead, so the useful signals are
+   failures and calls. Its remaining notes led to two more fixes: a child that changes the topology
+   no longer inherits the parent's measured memory and startup totals, and the recipe example in the
+   guide shows `description`. Not yet measured: the same task *without* KubeREP (the baseline), and
+   the headless `claude -p` run with real token accounting, which needs a signed-in CLI.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 

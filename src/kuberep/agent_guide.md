@@ -23,7 +23,7 @@ Put YAML in `.kuberep/profiles/` at the repository root. KubeREP finds it from a
 ```yaml
 apiVersion: kuberep.dev/v1alpha1
 kind: Profile
-metadata: {name: my-env}
+metadata: {name: my-env, description: What this environment is for}
 spec:
   extends: scheduler-large-scale        # any profile from `kuberep catalog list profiles`
   topology: {parameters: {fleet.count: 20}}

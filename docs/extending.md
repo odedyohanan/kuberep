@@ -116,6 +116,7 @@ chains are allowed. Merge rules:
 | `topology` with `profile` or `inline` | replaces the parent's topology |
 | `add_components`, `add_optional_components`, `add_collectors`, `add_scenarios`, `add_supported_stacks` | appended to the parent's list, duplicates dropped |
 | `status` | the child's own; `experimental` when omitted |
+| `topology` changed, `resources` not set | the parent's measured totals (`memory`, `cpus`, `startup_seconds`) are dropped; per-node keys are kept |
 | `plugins` | added to the parent's |
 | `platforms_validated`, `validation_evidence` | never inherited: a changed profile is not validated by its parent's evidence |
 

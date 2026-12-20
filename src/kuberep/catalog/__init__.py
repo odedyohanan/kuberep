@@ -84,6 +84,8 @@ def find_project_dir(start: Path | None = None) -> Path | None:
 
 # Profile fields a child does not inherit: a changed profile is not validated by its parent's evidence.
 NOT_INHERITED = ("platforms_validated", "validation_evidence")
+# spec.resources keys measured for one topology: dropped when a child changes the topology.
+TOPOLOGY_MEASURED = ("memory", "cpus", "startup_seconds")
 # ``add_<field>`` in a child's spec appends to the parent's list instead of replacing it.
 APPENDABLE = ("components", "optional_components", "collectors", "scenarios", "supported_stacks")
 
@@ -99,6 +101,8 @@ def merge_profile(parent: dict[str, Any], child: dict[str, Any], source: str = "
     - ``add_<list>`` appends to the parent's list (duplicates dropped), for: ``components``,
       ``optional_components``, ``collectors``, ``scenarios``, ``supported_stacks``;
     - ``metadata`` merges (the child's name is used); ``status`` is the child's, default experimental;
+    - a child that changes ``topology`` drops the parent's measured ``resources`` totals
+      (``memory``, ``cpus``, ``startup_seconds``) and keeps the per-node model keys;
     - ``plugins`` is added to the parent's (a parent's plugins may provide what it references);
     - ``platforms_validated`` and ``validation_evidence`` are not inherited.
     """
@@ -122,6 +126,9 @@ def merge_profile(parent: dict[str, Any], child: dict[str, Any], source: str = "
     pspec = copy.deepcopy(parent["spec"])
     for field_name in NOT_INHERITED:
         pspec.pop(field_name, None)
+    if ctopo is not None and "resources" in pspec and "resources" not in cspec:
+        # Measured totals describe the parent's default topology; the per-node model keys still apply.
+        pspec["resources"] = {k: v for k, v in pspec["resources"].items() if k not in TOPOLOGY_MEASURED}
     spec = deep_merge(pspec, cspec)
     if ctopo is not None:
         if not isinstance(ctopo, dict):
