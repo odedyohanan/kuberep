@@ -118,7 +118,7 @@ spec:
 `kuberep up my-env` then works from anywhere in the project. See [docs/extending.md](docs/extending.md).
 
 KubeREP is meant to be driven by coding agents. `kuberep agent-guide` prints a usage contract of
-about 45 lines. The same text ships as a Claude Code skill
+about 50 lines. The same text ships as a Claude Code skill
 ([integrations/claude-code/skills/kuberep/](integrations/claude-code/skills/kuberep/SKILL.md)) and as
 an [AGENTS.md block](integrations/AGENTS.md) for other agents.
 

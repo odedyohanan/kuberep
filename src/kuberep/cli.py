@@ -123,6 +123,14 @@ def catalog_show(name: str, kind: Annotated[str, typer.Option(help="profile|scen
     from .topology import summarize
 
     cat = Catalog.load()
+    tables = {"profile": cat.profiles, "scenario": cat.scenarios, "topology": cat.topologies,
+              "component": cat.components}
+    if kind in tables and name not in tables[kind]:
+        others = [k for k, t in tables.items() if name in t]
+        if others:
+            from .errors import CatalogError
+
+            raise CatalogError(f"unknown {kind} '{name}'", hint=f"it is a {others[0]}: add --kind {others[0]}")
     obj = {"profile": cat.profile, "scenario": cat.scenario, "topology": cat.topology,
            "component": cat.component}[kind](name)
     data = obj.model_dump(mode="json", exclude_defaults=False)

@@ -147,3 +147,11 @@ def test_catalog_cli_shows_origin(env: Path) -> None:
     assert rows[_builtin_topology_name()]["origin"] == "builtin"
     res = runner.invoke(app, ["catalog", "list", "topologies"])
     assert "project" in res.output
+
+
+def test_catalog_show_hints_the_right_kind(env: Path) -> None:
+    from kuberep.cli import app
+
+    res = CliRunner().invoke(app, ["catalog", "show", "homogeneous-batch"])
+    assert res.exit_code != 0
+    assert "add --kind scenario" in str(res.exception.hint)  # type: ignore[union-attr]

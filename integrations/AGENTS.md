@@ -6,12 +6,16 @@ Use KubeREP instead of writing kind/kwokctl/helm setup scripts. It creates verif
 touches ~/.kube/config. Add `--json` to any command for machine-readable output.
 
 ## Loop
-1. `kuberep catalog list profiles` - pick a profile (or write a recipe, below).
+1. Pick a profile (or write a recipe, below). Use `scheduler-large-scale` (KWOK, about 15 s, virtual
+   nodes) unless you need Kueue/Volcano/KAI or real containers (`batch-scheduling`, kind, 1-2 min).
+   `kuberep catalog list profiles|scenarios|components`; `kuberep catalog show NAME --kind
+   profile|scenario|component` (a profile's `spec.scenarios` lists what it can run).
 2. `kuberep up PROFILE --name ENV` - create it (KWOK ~15 s, kind ~1-2 min).
 3. `kuberep verify -e ENV` - one PASS/FAIL line per check; exit 1 on failure. On FAIL, run the
    `fix:` command it prints, then verify again. Do not debug the cluster by hand first.
 4. Use it: `kubectl --kubeconfig "$(kuberep kubeconfig -e ENV)" ...`, or
-   `kuberep run -e ENV --scenario NAME --seed N [-p KEY=VALUE]` (results in ./results/<run-id>/).
+   `kuberep run -e ENV --scenario NAME --seed N [--smoke] [-p KEY=VALUE]` (`--smoke`: small size;
+   results in ./results/<run-id>/). `homogeneous-batch` is the baseline batch scenario.
 5. Between tasks: `kuberep reset -e ENV -y` (keeps the cluster; much faster than recreating).
 6. Done: `kuberep down -e ENV -y`. `kuberep status --all` lists environments.
 
@@ -34,7 +38,9 @@ Check it with `kuberep catalog validate` and `kuberep catalog show my-env`. List
 - Components (`kuberep component install NAME -e ENV`): observability (Prometheus + Grafana next to
   the cluster; URLs in `kuberep status`). On kind/hybrid profiles also kueue, volcano, kai-scheduler
   and chaos-mesh.
-- Collectors (in the profile): kubernetes-events, node-inventory, recorder.
+- Collectors (in the profile): kubernetes-events, node-inventory, recorder. The recorder writes
+  results/<run-id>/dataset/{pod_lifecycle,node_state,scheduling_decisions}.parquet and
+  dataset.yaml. The run's `dataset_pods` metric is the pod count.
 - Project Python plugins: `.kuberep/plugins/x.py`, listed in the profile as `plugins: [x.py]`.
 
 ## Rules

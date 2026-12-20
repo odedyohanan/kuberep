@@ -148,3 +148,21 @@ def test_cli_json(monkeypatch: pytest.MonkeyPatch, isolated_home: Path) -> None:
     data = json.loads(res.output)
     assert data["env"] == "t" and data["ok"] is False
     assert {c["name"] for c in data["checks"]} == {"state", "api", "nodes"}
+
+
+def test_recorder_dependency_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    import builtins
+
+    lab = _lab(FakeKube())
+    lab.profile.spec = SimpleNamespace(collectors=["recorder"])
+    assert _by_name(run_checks(lab))["collector:recorder"].ok
+    real_import = builtins.__import__
+
+    def no_pyarrow(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name.startswith("pyarrow"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_pyarrow)
+    c = _by_name(run_checks(lab))["collector:recorder"]
+    assert not c.ok and c.fix == "pip install 'kuberep[datasets]'"

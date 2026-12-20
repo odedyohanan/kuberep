@@ -123,6 +123,16 @@ def run_checks(lab: Lab, *, quick: bool = False) -> list[Check]:
         else:
             checks.append(Check("nodes", True, f"{ready} Ready"))
 
+    collectors = list(getattr(getattr(lab.profile, "spec", None), "collectors", None) or [])
+    if "recorder" in collectors:
+        try:
+            import pyarrow  # noqa: F401
+        except ImportError:
+            checks.append(Check("collector:recorder", False, "pyarrow is not installed",
+                                fix="pip install 'kuberep[datasets]'"))
+        else:
+            checks.append(Check("collector:recorder", True, "pyarrow available"))
+
     for name in lab.state.components:
         try:
             checks.append(_component_check(lab, name, quick))

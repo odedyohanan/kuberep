@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-3 done. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 blocked on a decision. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -94,6 +94,15 @@ only where a step touches a live cluster (marked **[cluster]**).
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures
    (with `claude -p --output-format json`) as the first baseline.
+   **Run 1 (2026-12-20).** The headless CLI was not signed in, so a fresh subagent stood in for it: it
+   got only the agent guide (as CLAUDE.md) in an empty project, plus the request "10 virtual nodes,
+   record a Parquet dataset of pod placements, reusable recipe `exp-fleet`, up, verify, one seeded
+   smoke batch run, report the dataset and pod count, tear down". It succeeded with no change to
+   KubeREP: a 7-line recipe (`extends: scheduler-large-scale`, `fleet.count: 10`,
+   `add_collectors: [recorder]`), verify green, 5 pods recorded, environment removed. Cost: about 67k
+   tokens, 13 tool calls, 107 s. Three of its lookups failed. The guide did not mention `--smoke`,
+   `catalog show --kind`, which base profile to choose, or where the dataset is written, and
+   `verify` did not check the recorder's `pyarrow` dependency. All five are fixed; see run 2 below.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 
