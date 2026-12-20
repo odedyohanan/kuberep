@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Step 1 done. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-2 done. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -62,7 +62,7 @@ only where a step touches a live cluster (marked **[cluster]**).
 2. **Profile `extends`.** `spec.extends: <profile>` with a defined merge: scalars replace, the
    topology `parameters` map merges, the `components` and `collectors` lists replace, plus
    `add_components` and `add_collectors` for appending. Cycles and unknown parents are errors.
-   `kuberep validate` prints the resolved profile with `--resolved`.
+   `kuberep catalog show <profile>` prints the resolved profile.
 3. **Project plugins, explicitly listed.** A recipe may list `plugins: [<file under .kuberep/plugins>]`.
    They are imported only when that recipe is used, never by discovery alone, so a cloned repository
    cannot run code just because KubeREP looked at it.

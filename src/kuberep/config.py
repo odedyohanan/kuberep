@@ -217,6 +217,9 @@ class Component(Strict):
 
 
 class ProfileSpec(Strict):
+    # Set on a resolved profile that was declared with ``spec.extends: <parent>`` (see
+    # ``kuberep.catalog.merge_profile``). A declared child may omit every field its parent provides.
+    extends: str | None = None
     backend: Literal["kind", "kwok", "hybrid", "existing"]
     kubernetes_version: str | None = Field(None, pattern=r"^v?\d+\.\d+(\.\d+)?$")  # e.g. "v1.33.1"; None -> backend default
     intended_use: str = ""

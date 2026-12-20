@@ -9,6 +9,7 @@ separated) at directories with the same layout, by keeping a ``.kuberep/`` folde
 
 from __future__ import annotations
 
+import copy
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,6 +81,70 @@ def find_project_dir(start: Path | None = None) -> Path | None:
     return None
 
 
+# Profile fields a child does not inherit: a changed profile is not validated by its parent's evidence.
+NOT_INHERITED = ("platforms_validated", "validation_evidence")
+# ``add_<field>`` in a child's spec appends to the parent's list instead of replacing it.
+APPENDABLE = ("components", "optional_components", "collectors", "scenarios", "supported_stacks")
+
+
+def merge_profile(parent: dict[str, Any], child: dict[str, Any], source: str = "<profile>") -> dict[str, Any]:
+    """Merge a declared child profile (raw YAML mapping with ``spec.extends``) onto its resolved parent.
+
+    Rules (documented in docs/extending.md):
+
+    - mappings merge recursively (``resources``, ``topology.parameters``); scalars and lists replace;
+    - a child ``topology`` that names ``profile`` or ``inline`` replaces the parent's topology;
+      one that only has ``parameters`` merges them into the parent's;
+    - ``add_<list>`` appends to the parent's list (duplicates dropped), for: ``components``,
+      ``optional_components``, ``collectors``, ``scenarios``, ``supported_stacks``;
+    - ``metadata`` merges (the child's name is used); ``status`` is the child's, default experimental;
+    - ``platforms_validated`` and ``validation_evidence`` are not inherited.
+    """
+    cspec = copy.deepcopy(child.get("spec") or {})
+    if not isinstance(cspec, dict):
+        raise ConfigError(f"{source}: spec must be a mapping")
+    parent_name = cspec.pop("extends")
+    adds: dict[str, list[Any]] = {}
+    for field_name in APPENDABLE:
+        value = cspec.pop(f"add_{field_name}", None)
+        if value is None:
+            continue
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            raise ConfigError(f"{source}: spec.add_{field_name} must be a list of names")
+        adds[field_name] = value
+    ctopo = cspec.pop("topology", None)
+    pspec = copy.deepcopy(parent["spec"])
+    for field_name in NOT_INHERITED:
+        pspec.pop(field_name, None)
+    spec = deep_merge(pspec, cspec)
+    if ctopo is not None:
+        if not isinstance(ctopo, dict):
+            raise ConfigError(f"{source}: spec.topology must be a mapping")
+        if ctopo.get("profile") or ctopo.get("inline"):
+            spec["topology"] = ctopo
+        else:
+            spec["topology"] = deep_merge(spec.get("topology") or {}, ctopo)
+    for field_name, extra in adds.items():
+        base = list(spec.get(field_name) or [])
+        spec[field_name] = base + [x for x in extra if x not in base]
+    spec["extends"] = parent_name
+    out = {k: copy.deepcopy(v) for k, v in child.items() if k not in ("metadata", "spec", "status")}
+    out["metadata"] = deep_merge(parent.get("metadata") or {}, child.get("metadata") or {})
+    out["status"] = child.get("status", "experimental")
+    out["spec"] = spec
+    return out
+
+
+def _extends_of(doc: dict[str, Any]) -> str | None:
+    spec = doc.get("spec")
+    if isinstance(spec, dict) and spec.get("extends") is not None:
+        parent = spec["extends"]
+        if not isinstance(parent, str) or not parent:
+            raise ConfigError("spec.extends must be a profile name")
+        return parent
+    return None
+
+
 @dataclass
 class Catalog:
     profiles: dict[str, Profile] = field(default_factory=dict)
@@ -107,17 +172,63 @@ class Catalog:
             if cat.project_dir is not None:
                 dirs.append((cat.project_dir, "project"))
         dirs += [(Path(d), "extra") for d in extra_dirs or []]
+        # Profiles declared with spec.extends are resolved after every directory is read, so a
+        # project profile can extend a built-in one (or one from a later directory).
+        pending: dict[str, tuple[dict[str, Any], str, Path, str]] = {}
         for d, origin in dirs:
             for kind, sub in SUBDIRS.items():
                 for f in sorted((d / sub).glob("*.yaml")) if (d / sub).is_dir() else []:
                     for doc in load_yaml(f):
-                        obj = parse(doc, f"{sub}/{f.name}", expect=kind)
-                        cat._add(obj, f"{sub}/{f.name}")
-                        cat.paths[f"{obj.kind}/{obj.metadata.name}"] = str(f)
-                        cat.origins[f"{obj.kind}/{obj.metadata.name}"] = origin
+                        src = f"{sub}/{f.name}"
+                        if kind == "Profile" and isinstance(doc, dict):
+                            try:
+                                parent = _extends_of(doc)
+                            except ConfigError as exc:
+                                raise ConfigError(f"{src}: {exc.args[0]}") from exc
+                            if parent is not None:
+                                name = (doc.get("metadata") or {}).get("name")
+                                if not isinstance(name, str) or not name:
+                                    raise ConfigError(f"{src}: metadata.name is required")
+                                if doc.get("kind") != "Profile":
+                                    parse(doc, src, expect=kind)  # raises the usual kind error
+                                cat.profiles.pop(name, None)
+                                pending[name] = (doc, src, f, origin)
+                                continue
+                        obj = parse(doc, src, expect=kind)
+                        if kind == "Profile":
+                            pending.pop(obj.metadata.name, None)
+                        cat._record(obj, src, f, origin)
                         if kind == "Trace":
                             cat.trace_dirs[obj.metadata.name] = f.parent
+        cat._resolve_extends(pending)
         return cat
+
+    def _record(self, obj: Any, src: str, path: Path, origin: str) -> None:
+        self._add(obj, src)
+        self.paths[f"{obj.kind}/{obj.metadata.name}"] = str(path)
+        self.origins[f"{obj.kind}/{obj.metadata.name}"] = origin
+
+    def _resolve_extends(self, pending: dict[str, tuple[dict[str, Any], str, Path, str]]) -> None:
+        def resolve(name: str, chain: list[str]) -> Profile:
+            if name in self.profiles:
+                return self.profiles[name]
+            if name not in pending:
+                raise CatalogError(
+                    f"profile '{chain[-1]}' extends unknown profile '{name}'",
+                    hint=f"available: {', '.join(sorted(set(self.profiles) | set(pending)))}",
+                )
+            if name in chain:
+                raise CatalogError(f"profile extends cycle: {' -> '.join([*chain, name])}")
+            doc, src, path, origin = pending[name]
+            parent_name = doc["spec"]["extends"]
+            parent = resolve(parent_name, [*chain, name])
+            merged = merge_profile(parent.model_dump(mode="json"), doc, src)
+            obj = parse(merged, f"{src} (extends {parent_name})", expect="Profile")
+            self._record(obj, src, path, origin)
+            return obj
+
+        for name in list(pending):
+            resolve(name, [])
 
     def _add(self, obj: Any, src: str) -> None:
         table = {

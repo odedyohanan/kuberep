@@ -63,6 +63,42 @@ KubeREP looks for it from the working directory upwards:
 
 Discovery only reads YAML. It never imports Python code from the project.
 
+### Profiles that extend another
+
+A profile can start from another one and change only what it needs. This is the usual shape of a
+project recipe:
+
+```yaml
+# .kuberep/profiles/my-fleet.yaml
+apiVersion: kuberep.dev/v1alpha1
+kind: Profile
+metadata:
+  name: my-fleet
+  description: The large virtual fleet, 200 nodes, with a node inventory.
+spec:
+  extends: scheduler-large-scale
+  topology:
+    parameters: {fleet.count: 200}
+  add_collectors: [node-inventory]
+```
+
+The parent may come from any catalog directory (built-in, `KUBEREP_CATALOG_PATH`, project), and
+chains are allowed. Merge rules:
+
+| child field | effect |
+|---|---|
+| mapping (`resources`, `metadata`) | merged recursively into the parent's |
+| scalar or list (`backend`, `kubernetes_version`, `components`, `collectors`, ...) | replaces the parent's |
+| `topology` with only `parameters` | parameters merged into the parent's |
+| `topology` with `profile` or `inline` | replaces the parent's topology |
+| `add_components`, `add_optional_components`, `add_collectors`, `add_scenarios`, `add_supported_stacks` | appended to the parent's list, duplicates dropped |
+| `status` | the child's own; `experimental` when omitted |
+| `platforms_validated`, `validation_evidence` | never inherited: a changed profile is not validated by its parent's evidence |
+
+Unknown fields, unknown parents, cycles and a profile extending itself are errors. To change a
+built-in profile, give the child a new name. `kuberep catalog show <name>` prints the resolved
+profile; `spec.extends` records the parent.
+
 A minimal custom catalog with a topology, a profile and a batch scenario:
 
 ```yaml
