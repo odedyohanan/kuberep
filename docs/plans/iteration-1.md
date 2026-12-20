@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7a done; 7b (PKS recipe and smoke test) next. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); removing PKS's own testbed waits on the gaps listed under 7b. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -116,6 +116,15 @@ only where a step touches a live cluster (marked **[cluster]**).
    observability addon. PKS branch `kuberep-workload` adds `pks.workload.kuberep_workload` (trace to
    workload file, with a usage parity test against KubeREP). Left for 7b: the PKS recipe and the
    smoke test through `Lab`, then removing PKS's own testbed code.
+
+   **7b result (2026-12-20).** PKS branch `kuberep-workload`: a `.kuberep/` recipe (profile
+   `pks-phase-a` extends `scheduler-large-scale`: the 12-node PKS topology, Kubernetes v1.35.7,
+   `workload_sources: [file]`, recorder) and `tests/smoke/test_kuberep_smoke.py` (`make smoke-kuberep`).
+   The smoke trace replays through `Lab` and passes the same checks as PKS's own replay test
+   (lifecycle, submission lag p99 < 250 ms, running time within 0.5 s, node state): 5 passed in
+   99 s. Gaps before PKS can drop its testbed: PKS's scheduler config (client QPS 5000/burst 10000)
+   has no KubeREP profile option yet; PKS-specific dataset columns (regime, usage ground truth) come
+   from the workload file, not the recorder; observability does not scrape usage gauges on hybrid.
 8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures
