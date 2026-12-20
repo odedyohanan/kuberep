@@ -371,7 +371,13 @@ class Catalog:
                 problems.append(f"profile {n}: backend 'kind' cannot host virtual pools (use 'hybrid')")
             if p.spec.backend == "kwok" and topo.real_pools:
                 problems.append(f"profile {n}: backend 'kwok' cannot host real pools (use 'hybrid')")
+        from ..components.external import HANDLERS
+
         for c in self.components.values():
+            inst = c.spec.install
+            if inst.type == "external" and inst.handler not in HANDLERS:
+                problems.append(f"component {c.metadata.name}: unknown external handler '{inst.handler}' "
+                                f"(available: {', '.join(sorted(HANDLERS))})")
             for dep in c.spec.depends_on + c.spec.conflicts:
                 if dep not in self.components:
                     problems.append(f"component {c.metadata.name}: unknown reference '{dep}'")

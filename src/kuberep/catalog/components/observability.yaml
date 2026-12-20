@@ -1,0 +1,23 @@
+apiVersion: kuberep.dev/v1alpha1
+kind: Component
+metadata:
+  name: observability
+  description: >-
+    Prometheus and Grafana in Docker Compose, outside the cluster under test, scraping its API server
+    (and, on KWOK, its scheduler, controller-manager and kwok-controller). Ports on loopback only.
+status: experimental
+spec:
+  upstream: https://github.com/prometheus/prometheus
+  version: prometheus-v3.12.0+grafana-12.4.0
+  license: Apache-2.0 (Prometheus), AGPL-3.0 (Grafana)
+  install:
+    type: external
+    handler: observability
+  images:
+    - prom/prometheus:v3.12.0
+    - grafana/grafana:12.4.0
+  requires_capabilities: [control-plane]
+  limitations:
+    - Runs on the same machine as the cluster, so it competes with it for CPU and memory.
+    - "kind and hybrid: only the API server is scraped (their scheduler and controller-manager listen on the node loopback)."
+    - Grafana runs with anonymous admin access, reachable on 127.0.0.1 only.

@@ -30,7 +30,8 @@ from . import components as comp_mod
 from . import tools
 from .backends import BACKENDS, Backend, backend_capabilities
 from .catalog import Catalog
-from .config import Capability, Experiment, Metadata, Profile, ProfileSpec, TopologyRef, TopologySpec
+from .components import external
+from .config import Capability, Component, Experiment, Metadata, Profile, ProfileSpec, TopologyRef, TopologySpec
 from .errors import CapabilityError, ComponentError, ConfigError, KubeREPError, SafetyError
 from .kube import Kube
 from .plugins import load_plugin_files
@@ -324,6 +325,7 @@ class Lab:
                 log.error("environment creation failed; collecting diagnostics and destroying it")
                 with contextlib.suppress(Exception):
                     self.backend.diagnostics(self.state.dir / "failed-diagnostics")
+                self._external_each("uninstall")
                 self.backend.destroy()
                 self._created = False
                 self.state.status = "destroyed"
@@ -394,6 +396,7 @@ class Lab:
                     log.info("uid check skipped: %s", exc)
                 if not getattr(self, "_uid_checked", False):
                     self._verify_offline_ownership()
+            self._external_each("uninstall")
             self.backend.destroy()
         self._created = False
         self.state.status = "destroyed"
@@ -445,6 +448,7 @@ class Lab:
     def stop(self) -> None:
         if self.backend_name != "existing":
             self._verify_uid(Kube(self.state.kubeconfig))  # tolerates an unreachable API
+        self._external_each("stop")
         self.backend.stop()
         self.state.status = "stopped"
         self.state.save()
@@ -454,6 +458,7 @@ class Lab:
         self._kube = None
         self.backend.wait_ready(timeout=300)
         self._verify_uid(Kube(self.state.kubeconfig), required=self.backend_name != "existing")
+        self._external_each("start")
         self.state.status = "ready"
         self.state.save()
 
@@ -512,10 +517,41 @@ class Lab:
         for dep in comp.spec.depends_on:
             if dep not in self.state.components:
                 self.install_component(dep, adopt_preexisting=adopt_preexisting)
-        rep = comp_mod.install(self.kube, comp)
+        rep = self._install_external(comp) if external.is_external(comp) else comp_mod.install(self.kube, comp)
         self._record_component(name, "kuberep")
         log.info("component %s %s ready (%s)", name, comp.spec.version, rep.functional)
         return rep
+
+    def _install_external(self, comp: Component) -> comp_mod.ComponentReport:
+        handler = external.handler_for(comp)
+        rep = comp_mod.ComponentReport(comp.metadata.name, comp.spec.version)
+        t0 = time.monotonic()
+        try:
+            self.state.endpoints[comp.metadata.name] = handler.install(self, comp)
+            rep.install_seconds = round(time.monotonic() - t0, 2)
+            rep.functional = handler.check(self, comp, functional=True)
+        except BaseException:
+            with contextlib.suppress(Exception):
+                handler.uninstall(self, comp)
+            self.state.endpoints.pop(comp.metadata.name, None)
+            raise
+        return rep
+
+    def _external_components(self) -> list[Component]:
+        out = []
+        for name in self.state.components:
+            comp = self.catalog.components.get(name)
+            if comp is not None and external.is_external(comp):
+                out.append(comp)
+        return out
+
+    def _external_each(self, action: str) -> None:
+        """Run stop/start/uninstall on every external component; failures are logged, never fatal."""
+        for comp in reversed(self._external_components()):
+            try:
+                getattr(external.handler_for(comp), action)(self, comp)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("%s of external component %s failed: %s", action, comp.metadata.name, exc)
 
     def _record_component(self, name: str, owner: str) -> None:
         if name not in self.state.components:
@@ -527,7 +563,12 @@ class Lab:
     def remove_component(self, name: str) -> None:
         if name in self.state.components and not self._owns_component(name):
             raise SafetyError(f"component '{name}' was not installed by KubeREP; refusing to remove it")
-        comp_mod.uninstall(self.kube, self.catalog.component(name), foreign_cluster=self.backend_name == "existing")
+        comp = self.catalog.component(name)
+        if external.is_external(comp):
+            external.handler_for(comp).uninstall(self, comp)
+            self.state.endpoints.pop(name, None)
+        else:
+            comp_mod.uninstall(self.kube, comp, foreign_cluster=self.backend_name == "existing")
         if name in self.state.components:
             self.state.components.remove(name)
         self.state.component_owners.pop(name, None)
@@ -767,6 +808,8 @@ class Lab:
             "uid": self.state.uid, "kubernetes_version": self.kubernetes_version,
             "component_owners": self.state.component_owners,
         }
+        if self.state.endpoints:
+            info["endpoints"] = self.state.endpoints
         if self.state.deployed:
             info["deployed"] = [{k: d.get(k) for k in ("name", "namespace", "image")} for d in self.state.deployed]
         if self.state.status == "ready":

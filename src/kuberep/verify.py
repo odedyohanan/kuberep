@@ -56,6 +56,14 @@ def _component_check(lab: Lab, name: str, quick: bool) -> Check:
     except Exception as exc:  # noqa: BLE001 - the catalog entry may have been removed since `up`
         return Check(f"component:{name}", False, f"not in the catalog ({exc.args[0]})",
                      fix=f"kuberep component remove {name} -e {env}")
+    from .components import external
+
+    if external.is_external(comp):
+        try:
+            detail = external.handler_for(comp).check(lab, comp, functional=not quick)
+        except Exception as exc:  # noqa: BLE001 - report, never raise
+            return Check(f"component:{name}", False, str(exc), fix=f"kuberep component install {name} -e {env}")
+        return Check(f"component:{name}", True, detail)
     kube = lab.kube
     r = comp.spec.readiness
     ns = comp.spec.namespace or "default"

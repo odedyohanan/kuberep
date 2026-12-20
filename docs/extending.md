@@ -485,3 +485,16 @@ def register(app: typer.Typer) -> None:
 Import `cli` helpers inside `register` (not at module level) to avoid a circular import. Raise
 `KubeREPError` subclasses for user-facing errors: `main()` prints them with their hint and exits
 with the error's exit code (2 configuration, 3 prerequisite, 4 safety, 1 otherwise).
+
+## External components
+
+A component can run next to the cluster instead of inside it: `install: {type: external, handler: NAME}`.
+The handler (registered with `@register_handler("NAME")` in `kuberep.components.external`) creates
+and removes a Docker Compose project named `kuberep-<env>-<component>`. KubeREP calls it on
+`component install`/`remove`, `stop`, `start` and `down`, and from `verify`. Endpoints it returns are
+recorded in the environment state and shown by `kuberep status`.
+
+The built-in `observability` component runs Prometheus and Grafana this way. It joins the cluster's
+Docker network, scrapes the API server (on KWOK also the scheduler, controller-manager and
+kwok-controller) with the environment's own credentials, and publishes both UIs on random loopback
+ports. Its data volumes are removed with the environment.

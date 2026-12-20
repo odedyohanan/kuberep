@@ -164,7 +164,10 @@ class TopologyRef(Strict):
 
 
 class InstallSpec(Strict):
-    type: Literal["helm", "manifest", "builtin"]
+    # external: runs next to the cluster (Docker Compose), driven by a registered handler
+    # (kuberep.components.external), e.g. Prometheus + Grafana outside the cluster under test.
+    type: Literal["helm", "manifest", "builtin", "external"]
+    handler: str | None = None  # external only
     chart: str | None = None
     repo: str | None = None
     version: str | None = None
