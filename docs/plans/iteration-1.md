@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-2 done. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-3 done. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 

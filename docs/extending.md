@@ -63,6 +63,29 @@ KubeREP looks for it from the working directory upwards:
 
 Discovery only reads YAML. It never imports Python code from the project.
 
+### Project plugins
+
+Python extensions (a collector, a scenario runner, a functional check, a stack) can live next to the
+YAML, in the catalog directory's `plugins/` folder. A profile lists the files it needs:
+
+```yaml
+spec:
+  extends: scheduler-large-scale
+  plugins: [my_collector.py]          # .kuberep/plugins/my_collector.py
+  add_collectors: [my-collector]      # registered by that file
+```
+
+- Files are imported only when the profile is used: `Lab(...)`/`kuberep up`, re-attaching to an
+  environment created from it, and `kuberep catalog validate`. Listing or showing the catalog never
+  imports them.
+- Names are plain file names (`name.py`) in that directory's `plugins/` folder: no subfolders, no
+  `..`, no absolute paths. A missing file is a load error.
+- A child profile adds its plugins to its parent's.
+- The environment's state records the files, so lifecycle commands on an existing environment
+  re-import them. If a file has gone, they warn and carry on.
+- Each file is imported once per process. It registers what it provides with the usual decorators
+  (table above).
+
 ### Profiles that extend another
 
 A profile can start from another one and change only what it needs. This is the usual shape of a
@@ -93,6 +116,7 @@ chains are allowed. Merge rules:
 | `topology` with `profile` or `inline` | replaces the parent's topology |
 | `add_components`, `add_optional_components`, `add_collectors`, `add_scenarios`, `add_supported_stacks` | appended to the parent's list, duplicates dropped |
 | `status` | the child's own; `experimental` when omitted |
+| `plugins` | added to the parent's |
 | `platforms_validated`, `validation_evidence` | never inherited: a changed profile is not validated by its parent's evidence |
 
 Unknown fields, unknown parents, cycles and a profile extending itself are errors. To change a

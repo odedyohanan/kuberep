@@ -61,6 +61,7 @@ class EnvState:
     context: str | None = None  # 'existing' backend: the registered context name
     allow_component_install: bool = False  # 'existing' backend opt-in
     component_owners: dict[str, str] = field(default_factory=dict)  # name -> kuberep | preexisting
+    plugin_files: list[str] = field(default_factory=list)  # project plugins the profile listed (local paths)
 
     @property
     def dir(self) -> Path:

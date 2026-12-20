@@ -31,6 +31,7 @@ from ..config import (
     parse,
 )
 from ..errors import CatalogError, ConfigError
+from ..plugins import load_plugin_files, resolve_plugin_files
 
 BUILTIN = Path(__file__).parent
 PROJECT_DIRNAME = ".kuberep"
@@ -98,6 +99,7 @@ def merge_profile(parent: dict[str, Any], child: dict[str, Any], source: str = "
     - ``add_<list>`` appends to the parent's list (duplicates dropped), for: ``components``,
       ``optional_components``, ``collectors``, ``scenarios``, ``supported_stacks``;
     - ``metadata`` merges (the child's name is used); ``status`` is the child's, default experimental;
+    - ``plugins`` is added to the parent's (a parent's plugins may provide what it references);
     - ``platforms_validated`` and ``validation_evidence`` are not inherited.
     """
     cspec = copy.deepcopy(child.get("spec") or {})
@@ -112,6 +114,10 @@ def merge_profile(parent: dict[str, Any], child: dict[str, Any], source: str = "
         if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
             raise ConfigError(f"{source}: spec.add_{field_name} must be a list of names")
         adds[field_name] = value
+    child_plugins = cspec.pop("plugins", None) or []
+    if not isinstance(child_plugins, list):
+        raise ConfigError(f"{source}: spec.plugins must be a list of file names")
+    adds["plugins"] = child_plugins
     ctopo = cspec.pop("topology", None)
     pspec = copy.deepcopy(parent["spec"])
     for field_name in NOT_INHERITED:
@@ -156,6 +162,7 @@ class Catalog:
     sources: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> relative file (for display)
     paths: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> absolute path (checksums only)
     origins: dict[str, str] = field(default_factory=dict)  # "Kind/name" -> builtin|path|project|extra
+    plugin_files: dict[str, list[Path]] = field(default_factory=dict)  # profile name -> files (not imported)
     project_dir: Path | None = None
 
     @classmethod
@@ -203,10 +210,24 @@ class Catalog:
         cat._resolve_extends(pending)
         return cat
 
-    def _record(self, obj: Any, src: str, path: Path, origin: str) -> None:
+    def _record(self, obj: Any, src: str, path: Path, origin: str,
+                plugin_files: list[Path] | None = None) -> None:
         self._add(obj, src)
         self.paths[f"{obj.kind}/{obj.metadata.name}"] = str(path)
         self.origins[f"{obj.kind}/{obj.metadata.name}"] = origin
+        if obj.kind == "Profile":
+            if plugin_files is None:
+                plugin_files = resolve_plugin_files(path.parent.parent, obj.spec.plugins, src)
+            if plugin_files:
+                self.plugin_files[obj.metadata.name] = plugin_files
+            else:
+                self.plugin_files.pop(obj.metadata.name, None)
+
+    def load_profile_plugins(self, name: str) -> list[Path]:
+        """Import the plugin files profile ``name`` lists (and inherits). Returns the files."""
+        files = self.plugin_files.get(name, [])
+        load_plugin_files(files)
+        return files
 
     def _resolve_extends(self, pending: dict[str, tuple[dict[str, Any], str, Path, str]]) -> None:
         def resolve(name: str, chain: list[str]) -> Profile:
@@ -224,7 +245,9 @@ class Catalog:
             parent = resolve(parent_name, [*chain, name])
             merged = merge_profile(parent.model_dump(mode="json"), doc, src)
             obj = parse(merged, f"{src} (extends {parent_name})", expect="Profile")
-            self._record(obj, src, path, origin)
+            own = resolve_plugin_files(path.parent.parent, list(doc["spec"].get("plugins") or []), src)
+            inherited = self.plugin_files.get(parent_name, [])
+            self._record(obj, src, path, origin, inherited + [f for f in own if f not in inherited])
             return obj
 
         for name in list(pending):
@@ -300,6 +323,11 @@ class Catalog:
 
         load_plugins()
         problems: list[str] = []
+        for name in sorted(self.plugin_files):
+            try:
+                self.load_profile_plugins(name)
+            except ConfigError as exc:
+                problems.append(f"profile {name}: {exc.args[0]}")
         for sc in self.scenarios.values():
             if sc.spec.type not in RUNNERS:
                 problems.append(f"scenario {sc.metadata.name}: no runner for type '{sc.spec.type}' "

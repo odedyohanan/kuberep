@@ -33,6 +33,7 @@ from .catalog import Catalog
 from .config import Capability, Experiment, Metadata, Profile, ProfileSpec, TopologyRef, TopologySpec
 from .errors import CapabilityError, ComponentError, ConfigError, KubeREPError, SafetyError
 from .kube import Kube
+from .plugins import load_plugin_files
 from .results import ExperimentResult
 from .safety import EXPERIMENT_SELECTOR, WORKLOAD_NAMESPACE, assert_local_cluster
 from .scheduling import get_stack
@@ -85,7 +86,10 @@ class Lab:
         allow_component_install: bool = False,
     ) -> None:
         self.catalog = catalog or Catalog.load()
+        if overrides and "plugins" in (overrides.get("spec") or {}):
+            raise ConfigError("plugins cannot be overridden", hint="list them in the profile's spec.plugins")
         prof: Profile = self.catalog.effective_profile(profile, overrides)
+        plugin_files = self.catalog.load_profile_plugins(profile)
         env_name = validate_env_name(name or profile)
         if EnvState.exists(env_name):
             st = EnvState.load(env_name)
@@ -123,6 +127,7 @@ class Lab:
             kubernetes_version=version,
             context=context if backend_name == "existing" else None,
             allow_component_install=allow_component_install if backend_name == "existing" else True,
+            plugin_files=[str(f) for f in plugin_files],
         )
         self._configure(prof, topo, state, persistent=persistent, results_dir=results_dir)
         self._existing_source: Path | None = Path(kubeconfig).expanduser() if kubeconfig is not None else None
@@ -168,6 +173,11 @@ class Lab:
                 log.warning("catalog not loadable (%s); lifecycle commands still work", exc)
                 catalog = Catalog()
         lab.catalog = catalog
+        if st.plugin_files:
+            try:
+                load_plugin_files(st.plugin_files)
+            except KubeREPError as exc:
+                log.warning("project plugins not loadable (%s); lifecycle commands still work", exc)
         profile, topo = _profile_from_state(st, catalog)
         lab._configure(profile, topo, st, persistent=True, results_dir=results_dir)
         lab._attached = True

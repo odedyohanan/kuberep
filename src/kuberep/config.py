@@ -231,6 +231,9 @@ class ProfileSpec(Strict):
     scenarios: list[str] = Field(default_factory=list)
     workload_sources: list[str] = Field(default_factory=list)
     collectors: list[str] = Field(default_factory=lambda: ["kubernetes-events"])
+    # Python files in the defining catalog directory's plugins/ folder, imported only when this
+    # profile is used (kuberep.plugins). A child profile's plugins are added to its parent's.
+    plugins: list[str] = Field(default_factory=list)
     resources: dict[str, str] = Field(default_factory=dict)  # measured footprint
     platforms_validated: list[str] = Field(default_factory=list)
     reset_strategy: Literal["namespace"] = "namespace"  # per-run reset; whole-env recreation: stack switch strategy
