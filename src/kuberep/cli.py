@@ -96,10 +96,13 @@ def catalog_list(kind: Annotated[str, typer.Argument(
     cat = Catalog.load()
     if kind == "stacks":
         load_plugins()
-        rows = [{"name": n, "description": s.DESCRIPTION, "components": s.COMPONENTS} for n, s in sorted(STACKS.items())]
+        rows: list[dict[str, Any]] = [{"name": n, "description": s.DESCRIPTION, "components": s.COMPONENTS}
+                                      for n, s in sorted(STACKS.items())]
     else:
-        table = {"profiles": cat.profiles, "scenarios": cat.scenarios, "topologies": cat.topologies,
-                 "components": cat.components, "traces": cat.traces}.get(kind)
+        tables: dict[str, dict[str, Any]] = {
+            "profiles": cat.profiles, "scenarios": cat.scenarios, "topologies": cat.topologies,
+            "components": cat.components, "traces": cat.traces}
+        table = tables.get(kind)
         if table is None:
             raise typer.BadParameter("kind: profiles|scenarios|topologies|components|traces|stacks")
         rows = [{"name": n, "status": getattr(o, "status", None) and o.status.value,
@@ -123,16 +126,16 @@ def catalog_show(name: str, kind: Annotated[str, typer.Option(help="profile|scen
     from .topology import summarize
 
     cat = Catalog.load()
-    tables = {"profile": cat.profiles, "scenario": cat.scenarios, "topology": cat.topologies,
-              "component": cat.components}
+    tables: dict[str, dict[str, Any]] = {"profile": cat.profiles, "scenario": cat.scenarios,
+                                         "topology": cat.topologies, "component": cat.components}
     if kind in tables and name not in tables[kind]:
         others = [k for k, t in tables.items() if name in t]
         if others:
             from .errors import CatalogError
 
             raise CatalogError(f"unknown {kind} '{name}'", hint=f"it is a {others[0]}: add --kind {others[0]}")
-    obj = {"profile": cat.profile, "scenario": cat.scenario, "topology": cat.topology,
-           "component": cat.component}[kind](name)
+    obj: Any = {"profile": cat.profile, "scenario": cat.scenario, "topology": cat.topology,
+                "component": cat.component}[kind](name)
     data = obj.model_dump(mode="json", exclude_defaults=False)
     if kind == "profile":
         data["resolved_topology"] = summarize(cat.resolve_topology(obj.spec.topology))
