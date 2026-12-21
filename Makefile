@@ -9,7 +9,7 @@ help: ## list the targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
 dev: ## create .venv and install kuberep with the dev tools
-	uv venv && uv pip install -e '.[dev]'
+	uv venv --allow-existing && uv pip install -e '.[dev]'
 
 lint: ## ruff (what CI runs)
 	$(BIN)/ruff check src tests benchmarks
