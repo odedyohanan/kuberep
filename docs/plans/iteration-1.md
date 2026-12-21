@@ -221,6 +221,19 @@ only where a step touches a live cluster (marked **[cluster]**).
    - Three agents wrote the component file, and all three put a file path under `crds:` (it takes
      CRD names). Each paid the 180 s deploy timeout for it.
    - Fixes: fail fast on such entries, a scaffold command, and `DevComponent` in `schema --help`.
+
+   **Fixes and the short guide (2026-12-21, de7a156).** Shipped:
+   - the kubeconfig guard fix;
+   - `crds:` validation and fail-fast;
+   - `kuberep init DIR`;
+   - `kuberep agent-guide --for operator`, 24 lines, with the inner loop as one call.
+
+   With the short guide as CLAUDE.md (8 sessions, all correct;
+   `benchmarks/inner-loop/results/2026-12-21-lean-guide.md`):
+   - Haiku's KubeREP arm used 1.05-1.33M input tokens per run against 1.37-1.55M with no KubeREP,
+     and 1.53-2.13M with the full guide. It was also fastest.
+   - Sonnet is on par with no KubeREP.
+   - The earlier token overhead came from the guide, not from KubeREP.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 
