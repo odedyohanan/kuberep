@@ -168,6 +168,20 @@ only where a step touches a live cluster (marked **[cluster]**).
    no longer inherits the parent's measured memory and startup totals, and the recipe example in the
    guide shows `description`. Not yet measured: the same task *without* KubeREP (the baseline), and
    the headless `claude -p` run with real token accounting, which needs a signed-in CLI.
+
+   **Run 3 (2026-12-21, Haiku 5.5).** Same task as run 2, plus reading the results: pods per node and
+   the median pending time. A fresh Haiku subagent with only the agent guide finished it: 11 tool
+   calls, about 73k tokens, 95 s, every kuberep command succeeded the first time. Its one failed call
+   was outside KubeREP (the prompt wrongly promised pandas; it used pyarrow instead). Its answers
+   match the dataset exactly (5 pods, one per node on 5 of 10 nodes, median pending 0.0041 s). Cost
+   is close to Opus (run 2: 7 calls, 61k, 80 s), and again mostly fixed overhead. So a small model
+   can drive KubeREP and read its datasets. Its notes: collectors cannot be listed with
+   `catalog list`, the `--smoke` size is not stated, and the guide does not say which inherited
+   fields a child profile drops. Not measured yet: the hypotheses behind this iteration (H1: setup
+   and debugging take a large share of a session's tokens; H2: an agent reaches for the CLI
+   unprompted; H3: reuse is where KubeREP saves most). They need the inner-loop benchmark: a small
+   controller repo, "change X and verify it in a cluster", run twice in a row, with and without
+   KubeREP.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 
