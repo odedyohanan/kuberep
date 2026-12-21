@@ -26,6 +26,7 @@ containerd, which is all a local single-cluster workflow needs (see docs/profile
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -479,7 +480,7 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
                                                     f"{COMPONENT_LABEL}={name}`") from exc
         for crd in absent:
             try:
-                kube.wait_for(f"CRD {crd} Established", lambda c=crd: _crd_established(kube, c),
+                kube.wait_for(f"CRD {crd} Established", functools.partial(_crd_established, kube, crd),
                               CRD_GRACE_SECONDS, interval=0.5)
             except ComponentError as exc:
                 raise ComponentError(
