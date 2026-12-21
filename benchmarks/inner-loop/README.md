@@ -66,6 +66,18 @@ claude -p --model MODEL --output-format stream-json --verbose "$(cat preamble.tx
 
 Afterwards, delete the clusters the sessions left behind (`kind get clusters`, `kuberep status --all`).
 
+Options and variants:
+- `--arm adopt` is the `with` arm without `kuberep-component.yaml` and the test: a project that has
+  not adopted KubeREP yet.
+- `--ca-file PEM` (behind a TLS-intercepting proxy): every arm's preamble names the CA file in the
+  same words and exports `KUBEREP_EXTRA_CA_FILE`. Keep the file in a folder of its own, outside
+  `~/.kuberep`. Agents list the folder a path points to, and KubeREP's caches must not be visible to
+  the `without` arm.
+- Tasks: `prompts/session1.md` and `prompts/session2.md` (operator: punctuation, then shout), and
+  `prompts/kueue/session1.md` (Jobs admitted by Kueue; needs a cluster with Kueue v0.21.0).
+- Run `setup.py` with a Python whose directory does not hold `kuberep` (`uv run` is fine: setup skips
+  such directories when it builds PATH).
+
 ## Limits
 
 - One run per arm and session is an anecdote, not a distribution. Repeat runs before drawing firm

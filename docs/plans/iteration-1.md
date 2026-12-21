@@ -203,6 +203,16 @@ only where a step touches a live cluster (marked **[cluster]**).
    What KubeREP reliably adds is the declared reconciliation test. Tokens follow turns, not the
    environment, so H1 does not hold for a one-kind-cluster task. Next: a task whose environment is
    harder, such as a multi-component stack or a fresh image pull.
+
+   **Kueue task (2026-12-21).** The operator must create Kueue-admitted Jobs, behind the
+   TLS-intercepting proxy: 8 sessions, all correct. Details:
+   `benchmarks/inner-loop/results/2026-12-21-kueue.md`.
+   - The task cost about twice the tokens of the operator task, in both arms.
+   - Haiku with KubeREP was faster (236 and 309 s against 405 and 383 s).
+   - Sonnet tokens were equal, and Sonnet was slower with KubeREP: the Kueue install waits about
+     2 minutes for readiness plus a functional check.
+   - Without KubeREP, every session fixed the CA in the kind node by hand.
+   - It found a bug: `$KUBECONFIG` set to KubeREP's own env kubeconfig is refused as "the default".
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 
