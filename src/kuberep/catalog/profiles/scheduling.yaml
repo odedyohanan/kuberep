@@ -3,7 +3,7 @@ kind: Profile
 metadata:
   name: scheduler-large-scale
   description: Large virtual node fleets on a standalone KWOK control plane for scheduler and control-plane experiments.
-status: experimental
+status: validated   # supported: green integration tests + real use (agent proof runs 1-3, the PKS recipe extends it)
 spec:
   backend: kwok
   intended_use: Scheduling latency/throughput and control-plane behaviour at node counts a laptop cannot run for real.
@@ -65,7 +65,7 @@ kind: Profile
 metadata:
   name: gpu-scheduling
   description: GPU scheduling experiments on heterogeneous virtual GPU fleets - no physical GPU required.
-status: partially-validated
+status: experimental   # works as tested earlier; no real use yet (docs/profiles/README.md, support levels)
 spec:
   backend: hybrid
   intended_use: GPU placement, fragmentation and queueing experiments across stacks.

@@ -237,6 +237,15 @@ only where a step touches a live cluster (marked **[cluster]**).
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 
+   **Support levels (2026-12-21).** A profile is supported (`validated`) only with a green
+   integration test and a real use (`docs/profiles/README.md`).
+   - `operator-dev` and `scheduler-large-scale` are validated, and the guide steers agents to them.
+   - `batch-scheduling` stays partially-validated.
+   - `gpu-scheduling` drops to experimental, next to `network-research` and `resilience-testing`.
+   - `controller-dev` (the same cluster under a second name) is merged into `operator-dev`; asking
+     for it names the replacement.
+   - No code was removed.
+
 ## Done means
 
 - Two different recipes, from two different projects, run end to end: the PKS recipe (step 7) and a
@@ -251,7 +260,7 @@ only where a step touches a live cluster (marked **[cluster]**).
 - Warm pools of pre-created environments.
 - Addons distributed as pip packages (entry points already work; no packaging work now).
 - Codex and Cursor wrappers for the agent guide.
-- New profiles. Profiles other than the scheduling ones stay `experimental`.
+- New profiles. Profile levels follow the support rule in `docs/profiles/README.md`.
 
 ## Risks
 

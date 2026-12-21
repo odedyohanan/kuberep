@@ -158,6 +158,10 @@ def _extends_of(doc: dict[str, Any]) -> str | None:
     return None
 
 
+# Profiles folded into another one; asking for them names the replacement instead of "unknown".
+MERGED_PROFILES = {"controller-dev": "operator-dev"}
+
+
 @dataclass
 class Catalog:
     profiles: dict[str, Profile] = field(default_factory=dict)
@@ -274,6 +278,9 @@ class Catalog:
     # ----------------------------------------------------------- lookups
 
     def _get(self, table: dict[str, Any], kind: str, name: str) -> Any:
+        if name not in table and kind == "profile" and name in MERGED_PROFILES:
+            raise CatalogError(f"profile '{name}' was merged into '{MERGED_PROFILES[name]}'",
+                               hint=f"use `kuberep up {MERGED_PROFILES[name]}`: same cluster, same scenarios")
         if name not in table:
             raise CatalogError(
                 f"unknown {kind} '{name}'", hint=f"available: {', '.join(sorted(table)) or '(none)'}"

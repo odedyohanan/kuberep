@@ -45,15 +45,17 @@ events, environment and dependency versions, and the commands executed.
 
 ## Profiles
 
-| Profile | Backend | For |
-|---|---|---|
-| `operator-dev` | kind (1 node) | build, deploy and test an operator: `kuberep deploy ./my-operator` |
-| `controller-dev` | kind (1 node) | controllers of any resource: watch, mutate, restart, error handling |
-| `scheduler-large-scale` | KWOK | scheduler/control-plane experiments on large virtual fleets |
-| `batch-scheduling` | hybrid | batch admission and placement; stacks `default`, `volcano`, `kueue` |
-| `gpu-scheduling` | hybrid | heterogeneous virtual GPU fleets, GPU fragmentation |
-| `network-research` | kind | real container networking, client/server and microservice graphs |
-| `resilience-testing` | kind | pod kill / scale-to-zero under live traffic, recovery time |
+| Profile | Status | Backend | For |
+|---|---|---|---|
+| `operator-dev` | **validated** | kind (1 node) | build, deploy and test an operator or controller: `kuberep deploy ./my-operator` |
+| `scheduler-large-scale` | **validated** | KWOK | scheduler/control-plane experiments on large virtual fleets |
+| `batch-scheduling` | partially-validated | hybrid | batch admission and placement; stacks `default`, `volcano`, `kueue` |
+| `gpu-scheduling` | experimental | hybrid | heterogeneous virtual GPU fleets, GPU fragmentation |
+| `network-research` | experimental | kind | real container networking, client/server and microservice graphs |
+| `resilience-testing` | experimental | kind | pod kill / scale-to-zero under live traffic, recovery time |
+
+*Validated* profiles are supported: each has a green integration test and a real use. The others
+work as tested earlier, without that promise. The rule is in [docs/profiles/README.md](docs/profiles/README.md).
 
 `kuberep catalog list` shows profiles, topologies, components, scenarios and traces;
 `kuberep catalog show gpu-scheduling` shows one in full. Profile guides are in

@@ -7,7 +7,8 @@ fleet - no physical GPU is needed or used.
 > executes on them: there is no device plugin, no GPU driver, no MIG/sharing/topology awareness.
 > Every GPU number KubeREP reports is an **allocation derived from pod requests**, never utilization.
 
-**Status:** partially-validated (macOS arm64, Docker VM 8 CPU / 16 GB, kind v0.33.0, Kubernetes v1.37.0).
+**Status:** experimental since 2026-12-21: no real use yet (see [support levels](README.md)).
+Validated once on macOS arm64, Docker VM 8 CPU / 16 GB, kind v0.33.0, Kubernetes v1.37.0.
 
 ## Components
 

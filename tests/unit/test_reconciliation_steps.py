@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from kuberep.catalog import Catalog
-from kuberep.errors import ConfigError
+from kuberep.errors import CatalogError, ConfigError
 from kuberep.scenarios import RUNNERS
 from kuberep.scenarios.reconciliation import MISSING, _lines_since, get_path, match, parse_definition
 
@@ -32,10 +32,11 @@ def test_runner_registered_and_catalog_scenarios_use_it() -> None:
         sc = cat.scenario(name)
         assert sc.spec.type == "reconciliation"
         assert "real-containers" in {c.value for c in sc.spec.requires_capabilities}
-    for prof in ("operator-dev", "controller-dev"):
-        p = cat.profile(prof)
-        assert p.spec.backend == "kind"
-        assert p.spec.topology.profile == "single-node-dev"
+    p = cat.profile("operator-dev")
+    assert p.spec.backend == "kind"
+    assert p.spec.topology.profile == "single-node-dev"
+    with pytest.raises(CatalogError, match="merged into 'operator-dev'"):
+        cat.profile("controller-dev")
 
 
 def test_parse_and_default_suite_is_all_steps() -> None:

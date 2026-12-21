@@ -1,13 +1,14 @@
-# Developer profiles. operator-dev and controller-dev deliberately share the same infrastructure
-# (single-node kind cluster, `kuberep deploy` workflow, `reconciliation` scenario runner); they differ
-# only in intended use and the scenarios they advertise. No local registry: `kind load docker-image`
-# puts images straight into the node (see docs/profiles/operator-dev.md for the decision).
+# Developer profile. operator-dev covers operators and controllers of any resource (with or without
+# CRDs): a single-node kind cluster, the `kuberep deploy` workflow and the `reconciliation` scenario
+# runner. controller-dev was the same infrastructure under a second name and was merged into it
+# (2026-12-21). No local registry: `kind load docker-image` puts images straight into the node (see
+# docs/profiles/operator-dev.md for the decision).
 apiVersion: kuberep.dev/v1alpha1
 kind: Profile
 metadata:
   name: operator-dev
-  description: Real single-node kind cluster for building, deploying and testing Kubernetes operators (CRD + controller).
-status: experimental
+  description: Real single-node kind cluster for building, deploying and testing operators and controllers (with or without CRDs).
+status: validated   # supported: green integration test + real use (inner-loop benchmark, 40+ agent sessions)
 spec:
   backend: kind
   intended_use: >-
@@ -19,30 +20,8 @@ spec:
   collectors: [kubernetes-events]  # controller logs are always collected by the reconciliation runner
   resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
   reset_strategy: namespace
-  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (integration + acceptance B)"]
+  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (integration + acceptance B + inner-loop benchmark)"]
   limitations:
     - "Single node - no multi-node scheduling or node-failure scenarios (use a three-node topology override)."
     - "Images are loaded with kind load; there is no registry, so pods must not use imagePullPolicy Always."
     - Chainsaw is not bundled; run it yourself against `kuberep kubeconfig` if you use it.
----
-apiVersion: kuberep.dev/v1alpha1
-kind: Profile
-metadata:
-  name: controller-dev
-  description: Same real kind infrastructure as operator-dev, aimed at controllers of any resource (watch, mutate, restart, error handling).
-status: experimental
-spec:
-  backend: kind
-  intended_use: >-
-    Custom controllers (with or without CRDs): deploy with `kuberep deploy`, then exercise reconciliation,
-    self-healing, induced failures and restart recovery with `kuberep run --scenario controller-restart-recovery`.
-  topology: {profile: single-node-dev}
-  scenarios: [controller-reconciliation, controller-restart-recovery]
-  workload_sources: [none]
-  collectors: [kubernetes-events]  # controller logs are always collected by the reconciliation runner
-  resources: {containers: "1 kind node", memory: "~640 MiB kind node with the example operator (measured, docker stats)"}
-  reset_strategy: namespace
-  platforms_validated: ["darwin-arm64 colima kind v0.33.0 (same infrastructure as operator-dev; recorded session)"]
-  limitations:
-    - Identical infrastructure to operator-dev (shared on purpose); only defaults and documentation differ.
-    - "Single node - no multi-node scheduling or node-failure scenarios."

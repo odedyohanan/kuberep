@@ -1,7 +1,9 @@
 # Profile: operator-dev
 
-Status: **experimental** (validated end to end on macOS arm64 with Colima; see
-`docs/engineering/evidence/agent-g-operator.md`).
+Status: **validated** (supported; see [support levels](README.md)). Validated end to end on macOS arm64
+with Colima (`docs/engineering/evidence/agent-g-operator.md`) and used by the inner-loop benchmark
+(`benchmarks/inner-loop/results/`). It covers operators and controllers of any resource, with or
+without CRDs; `controller-dev` was merged into it.
 
 ## Purpose
 
@@ -124,6 +126,41 @@ run even on failure, and stopped controllers are scaled back.
 Override per run: `--param suite=restart-recovery`, `--param definition_file=PATH`,
 `--param step_timeout_s=30`, `--param poll_interval_s=0.02`, or inline in Python:
 `lab.run("controller-reconciliation", parameters={"definition": {...}})`.
+
+### Testing a controller without CRDs
+
+The object under test can be any kind: a controller that watches built-in objects (ConfigMaps,
+Deployments, Services, ...) and mutates or creates others is tested the same way. Example for a
+controller that turns annotated ConfigMaps into Secrets (illustrative; no such controller ships with
+KubeREP):
+
+```yaml
+apiVersion: kuberep.dev/v1alpha1
+kind: ReconciliationTest
+resource:
+  apiVersion: v1
+  kind: ConfigMap
+  metadata: {name: source, annotations: {example.dev/make-secret: "true"}}
+  data: {k: v}
+dependents:
+  secret: {apiVersion: v1, kind: Secret, name: source-copy}
+steps:
+  - name: create
+    action: create
+    expect: [{target: secret, fields: {data.k: {$exists: true}}}]
+  - name: restart
+    action: restart-controller
+  - name: heal
+    action: delete-dependent
+    target: secret
+    expect: [{target: secret}]
+  - name: delete
+    action: delete
+    expect: [{target: secret, exists: false}]
+```
+
+`controller-restart-recovery` (suite `restart-recovery`) restarts the controller, then stops it,
+changes the desired state while it is down, starts it and measures `catch_up_convergence_s`.
 
 ## Metrics (all `measured`)
 

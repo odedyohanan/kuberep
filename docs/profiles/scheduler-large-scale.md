@@ -3,6 +3,9 @@
 Large virtual node fleets on a standalone KWOK control plane, for scheduling and control-plane
 experiments at node counts a laptop cannot run for real.
 
+Status: **validated** (supported; see [support levels](README.md)). Integration tests for the
+backend, recorder and control-plane args; used by the agent proof runs and the PKS recipe.
+
 | | |
 |---|---|
 | backend | `kwok` (kwokctl v0.8.0, docker runtime) |

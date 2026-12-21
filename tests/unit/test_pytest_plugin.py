@@ -23,7 +23,7 @@ def test_fixture_skips_without_container_runtime(pytester: pytest.Pytester, monk
         def test_unrelated():
             assert True
 
-        @pytest.mark.kuberep(profile="controller-dev")
+        @pytest.mark.kuberep(profile="operator-dev")
         def test_needs_cluster(kuberep_lab):
             raise AssertionError("must not run")
         """

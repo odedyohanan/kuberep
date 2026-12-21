@@ -1,6 +1,6 @@
 # Example: greeting-operator
 
-A deliberately tiny operator used by the `operator-dev` / `controller-dev` profiles and by
+A deliberately tiny operator used by the `operator-dev` profile and by
 KubeREP's acceptance tests.
 
 ```

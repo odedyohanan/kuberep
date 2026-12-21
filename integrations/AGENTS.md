@@ -6,10 +6,10 @@ Use KubeREP instead of writing kind/kwokctl/helm setup scripts. It creates verif
 touches ~/.kube/config. Add `--json` to any command for machine-readable output.
 
 ## Loop
-1. Pick a profile (or write a recipe, below). Use `scheduler-large-scale` (KWOK, about 15 s, virtual
-   nodes) unless you need Kueue/Volcano/KAI or real containers (`batch-scheduling`, kind, 1-2 min).
-   `kuberep catalog list profiles|scenarios|components`; `kuberep catalog show NAME --kind
-   profile|scenario|component` (a profile's `spec.scenarios` lists what it can run).
+1. Pick a profile (or write a recipe, below). Supported: `scheduler-large-scale` (KWOK, ~15 s, virtual
+   nodes) and `operator-dev` (kind, 1-2 min, real containers; add Kueue/Volcano/KAI as components).
+   Others in `kuberep catalog list profiles|scenarios|components` are experimental (status column);
+   `kuberep catalog show NAME --kind profile|scenario|component` lists what one can run.
 2. `kuberep up PROFILE --name ENV` - create it (KWOK ~15 s, kind ~1-2 min).
 3. `kuberep verify -e ENV` - one PASS/FAIL line per check; exit 1 on failure. On FAIL, run the
    `fix:` command it prints, then verify again. Do not debug the cluster by hand first.
