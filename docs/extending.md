@@ -110,7 +110,7 @@ chains are allowed. Merge rules:
 
 | child field | effect |
 |---|---|
-| mapping (`resources`, `metadata`) | merged recursively into the parent's |
+| mapping (`resources`, `metadata`, `control_plane_args`) | merged recursively into the parent's |
 | scalar or list (`backend`, `kubernetes_version`, `components`, `collectors`, ...) | replaces the parent's |
 | `topology` with only `parameters` | parameters merged into the parent's |
 | `topology` with `profile` or `inline` | replaces the parent's topology |
@@ -119,6 +119,24 @@ chains are allowed. Merge rules:
 | `topology` changed, `resources` not set | the parent's measured totals (`memory`, `cpus`, `startup_seconds`) are dropped; per-node keys are kept |
 | `plugins` | added to the parent's |
 | `platforms_validated`, `validation_evidence` | never inherited: a changed profile is not validated by its parent's evidence |
+
+### Control-plane flags
+
+`spec.control_plane_args` adds flags to the control plane KubeREP creates, at creation time. Keys are
+`kube-apiserver`, `kube-controller-manager` and `kube-scheduler`; values map a flag name without
+dashes to its value:
+
+```yaml
+spec:
+  extends: scheduler-large-scale
+  control_plane_args:
+    kube-scheduler: {kube-api-qps: 5000, kube-api-burst: 10000}  # binding is not throttled in bursts
+```
+
+KWOK passes them with `kwokctl --extra-args`; kind and hybrid patch kind's kubeadm config.
+Flags KubeREP sets itself (`kubeconfig`, `bind-address`, certificate files, ...) are refused. The
+`existing` backend ignores the field with a warning. An environment that already exists keeps the
+flags it was created with: recreate it (`kuberep down`, then `up`) after changing them.
 
 Unknown fields, unknown parents, cycles and a profile extending itself are errors. To change a
 built-in profile, give the child a new name. `kuberep catalog show <name>` prints the resolved

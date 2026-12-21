@@ -35,6 +35,12 @@ class Backend(ABC):
     def kube(self) -> Kube:
         return Kube(self.kubeconfig)
 
+    @property
+    def control_plane_args(self) -> dict[str, dict[str, str]]:
+        """The profile's ``control_plane_args`` (component -> {flag: value}), from the saved state."""
+        raw = (self.state.effective_profile or {}).get("control_plane_args") or {}
+        return {c: dict(f) for c, f in raw.items() if f}
+
     @classmethod
     def check_prerequisites(cls) -> None:
         for t in cls.REQUIRED_TOOLS:

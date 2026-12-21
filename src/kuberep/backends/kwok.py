@@ -167,6 +167,9 @@ class KwokBackend(Backend):
             for f in kwok_stage_files():
                 args += ["--config", str(f)]
             args += ["--enable-crds", "ClusterResourceUsage,Metric"]
+            for comp, flags in sorted(self.control_plane_args.items()):
+                for name, value in sorted(flags.items()):
+                    args += ["--extra-args", f"{comp}={name}={value}"]
             created = True
             write_loopback_docker_shim(self._shim_dir)
             self._kwokctl(*args)

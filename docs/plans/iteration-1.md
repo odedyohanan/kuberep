@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); removing PKS's own testbed waits on the gaps listed under 7b. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); removing PKS's own testbed waits on the two gaps left under 7b. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -125,6 +125,14 @@ only where a step touches a live cluster (marked **[cluster]**).
    99 s. Gaps before PKS can drop its testbed: PKS's scheduler config (client QPS 5000/burst 10000)
    has no KubeREP profile option yet; PKS-specific dataset columns (regime, usage ground truth) come
    from the workload file, not the recorder; observability does not scrape usage gauges on hybrid.
+
+   **Scheduler QPS (2026-12-21).** Closed with a general profile field, `control_plane_args`
+   (component -> flags, applied at creation; maps merge through `extends`). KWOK passes them with
+   `kwokctl --extra-args`. Flags work here because KubeREP gives the scheduler no config file; PKS
+   needed one only because `--config` makes kube-scheduler ignore `--kube-api-qps`. kind and hybrid
+   get kubeadm patches for both config versions kind writes (v1beta3 below 1.36, v1beta4 from 1.36;
+   kind ignores the one that does not match). The PKS recipe sets 5000/10000 and its smoke test
+   checks the running scheduler's flags. Two gaps remain: dataset columns and the hybrid usage scrape.
 8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures

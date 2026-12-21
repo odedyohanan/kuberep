@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import yaml
@@ -8,6 +9,8 @@ from .. import tools
 from ..config import Capability
 from ..errors import ConfigError, SafetyError
 from .base import Backend
+
+log = logging.getLogger("kuberep.backends.existing")
 
 
 class ExistingBackend(Backend):
@@ -47,6 +50,8 @@ class ExistingBackend(Backend):
     def create(self) -> None:
         if not self.kubeconfig.exists():
             raise SafetyError("existing backend requires an explicitly registered kubeconfig")
+        if self.control_plane_args:
+            log.warning("ignoring control_plane_args: KubeREP does not reconfigure clusters it does not own")
 
     def apply_topology(self) -> None:
         if self.topology.total():

@@ -39,6 +39,8 @@ spec:
 ```
 Check it with `kuberep catalog validate` and `kuberep catalog show my-env`. Lists replace the parent's,
 `add_*` appends, and maps merge. Unknown fields are errors.
+Control-plane flags, applied when the environment is created:
+`control_plane_args: {kube-scheduler: {kube-api-qps: 5000, kube-api-burst: 10000}}`.
 
 ## Addons
 - Components (`kuberep component install NAME -e ENV`): observability (Prometheus + Grafana next to

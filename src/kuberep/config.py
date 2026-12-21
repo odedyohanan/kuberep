@@ -219,6 +219,47 @@ class Component(Strict):
     spec: ComponentSpec
 
 
+CONTROL_PLANE_COMPONENTS = ("kube-apiserver", "kube-controller-manager", "kube-scheduler")
+# Flags KubeREP or the backend tool sets itself; overriding them would break the environment.
+RESERVED_CONTROL_PLANE_ARGS = frozenset({
+    "kubeconfig", "config", "authentication-kubeconfig", "authorization-kubeconfig", "bind-address",
+    "secure-port", "advertise-address", "etcd-servers", "client-ca-file", "tls-cert-file",
+    "tls-private-key-file", "service-account-key-file", "service-account-private-key-file",
+    "service-account-signing-key-file", "service-account-issuer", "cluster-signing-cert-file",
+    "cluster-signing-key-file", "root-ca-file", "leader-elect",
+})
+_ARG_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+
+
+def check_control_plane_args(value: Any) -> dict[str, dict[str, str]]:
+    """Validate ``spec.control_plane_args``: component -> {flag name (no dashes): value}."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("must map a component name to its flags")
+    out: dict[str, dict[str, str]] = {}
+    for comp, flags in value.items():
+        if comp not in CONTROL_PLANE_COMPONENTS:
+            raise ValueError(f"unknown component {comp!r}; expected one of {', '.join(CONTROL_PLANE_COMPONENTS)}")
+        if not isinstance(flags, dict):
+            raise ValueError(f"{comp}: must map flag names to values")
+        out[comp] = {}
+        for name, val in flags.items():
+            if not isinstance(name, str) or not _ARG_NAME.match(name):
+                raise ValueError(f"{comp}: flag {name!r} must be a bare flag name such as kube-api-qps")
+            if name in RESERVED_CONTROL_PLANE_ARGS:
+                raise ValueError(f"{comp}: flag {name!r} is set by KubeREP and cannot be overridden")
+            if isinstance(val, bool):
+                val = "true" if val else "false"
+            if not isinstance(val, (str, int, float)):
+                raise ValueError(f"{comp}.{name}: value must be a string or a number")
+            text = str(val)
+            if "\n" in text or "\r" in text:
+                raise ValueError(f"{comp}.{name}: value must be one line")
+            out[comp][name] = text
+    return out
+
+
 class ProfileSpec(Strict):
     # Set on a resolved profile that was declared with ``spec.extends: <parent>`` (see
     # ``kuberep.catalog.merge_profile``). A declared child may omit every field its parent provides.
@@ -234,6 +275,9 @@ class ProfileSpec(Strict):
     scenarios: list[str] = Field(default_factory=list)
     workload_sources: list[str] = Field(default_factory=list)
     collectors: list[str] = Field(default_factory=lambda: ["kubernetes-events"])
+    # Extra flags for the control plane KubeREP creates (kwok, kind, hybrid), applied at creation:
+    # {kube-scheduler: {kube-api-qps: "5000"}}. Ignored with a warning on the existing backend.
+    control_plane_args: dict[str, dict[str, str]] = Field(default_factory=dict)
     # Python files in the defining catalog directory's plugins/ folder, imported only when this
     # profile is used (kuberep.plugins). A child profile's plugins are added to its parent's.
     plugins: list[str] = Field(default_factory=list)
@@ -242,6 +286,11 @@ class ProfileSpec(Strict):
     reset_strategy: Literal["namespace"] = "namespace"  # per-run reset; whole-env recreation: stack switch strategy
     limitations: list[str] = Field(default_factory=list)
     validation_evidence: str | None = None
+
+    @field_validator("control_plane_args", mode="before")
+    @classmethod
+    def _control_plane_args(cls, v: Any) -> dict[str, dict[str, str]]:
+        return check_control_plane_args(v)
 
 
 class Profile(Strict):

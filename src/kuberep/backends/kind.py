@@ -56,6 +56,41 @@ def node_image_for(version: str | None) -> str:
     return KIND_NODE_IMAGES.get(v, f"kindest/node:{v}")
 
 
+# kubeadm ClusterConfiguration sections per control-plane component.
+KUBEADM_SECTIONS = {"kube-apiserver": "apiServer", "kube-controller-manager": "controllerManager",
+                    "kube-scheduler": "scheduler"}
+
+
+def kubeadm_arg_patches(args: dict[str, dict[str, str]]) -> dict:
+    """kind config patches that add control-plane flags, for both kubeadm config versions.
+
+    kind v0.33 writes kubeadm v1beta3 below Kubernetes 1.36 (extraArgs is a map: a merge patch adds
+    keys) and v1beta4 from 1.36 (extraArgs is a list of name/value). kind ignores a patch whose
+    apiVersion does not match, so both are emitted. In v1beta4 kind's own apiServer and
+    controllerManager args are kept by appending; scheduler.extraArgs is empty in kind's template
+    (no feature gates, IPv4), so it is set whole.
+    """
+    if not args:
+        return {}
+    v3: dict = {"apiVersion": "kubeadm.k8s.io/v1beta3", "kind": "ClusterConfiguration"}
+    ops: list[dict] = []
+    for comp, flags in sorted(args.items()):
+        section = KUBEADM_SECTIONS[comp]
+        v3[section] = {"extraArgs": dict(sorted(flags.items()))}
+        items = [{"name": k, "value": v} for k, v in sorted(flags.items())]
+        if comp == "kube-scheduler":
+            ops.append({"op": "add", "path": f"/{section}/extraArgs", "value": items})
+        else:
+            ops += [{"op": "add", "path": f"/{section}/extraArgs/-", "value": it} for it in items]
+    return {
+        "kubeadmConfigPatches": [yaml.safe_dump(v3, sort_keys=False)],
+        "kubeadmConfigPatchesJSON6902": [
+            {"group": "kubeadm.k8s.io", "version": "v1beta4", "kind": "ClusterConfiguration",
+             "patch": yaml.safe_dump(ops, sort_keys=False)},
+        ],
+    }
+
+
 class KindBackend(Backend):
     """Real Kubernetes nodes as containers via kind (we do not reimplement provisioning)."""
 
@@ -82,7 +117,9 @@ class KindBackend(Backend):
         return DEFAULT_KUBERNETES_VERSION
 
     def cluster_config(self) -> dict:
-        return kind_config(self.topology, self.node_image())
+        cfg = kind_config(self.topology, self.node_image())
+        cfg.update(kubeadm_arg_patches(self.control_plane_args))
+        return cfg
 
     def exists(self) -> bool:
         proc = tools.run(["kind", "get", "clusters"], check=False, quiet=True)
