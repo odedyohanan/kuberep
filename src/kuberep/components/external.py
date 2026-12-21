@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import yaml
 
 from .. import tools
+from ..backends.hybrid import KWOK_METRICS_NODEPORT, KWOK_METRICS_SERVICE
 from ..config import Component
 from ..errors import ComponentError, ConfigError
 
@@ -168,15 +169,21 @@ def scrape_targets(backend: str, containers: list[str]) -> tuple[str, list[dict[
     if by_role.get("kube-controller-manager"):
         jobs.append({"job_name": "kube-controller-manager", "scheme": "https", "tls_config": self_signed,
                      "static_configs": [{"targets": [f"{by_role['kube-controller-manager']}:10257"]}]})
+    kwok = None
     if by_role.get("kwok-controller"):
-        jobs.append({"job_name": "kwok-controller",
-                     "static_configs": [{"targets": [f"{by_role['kwok-controller']}:10247"]}]})
+        kwok = f"{by_role['kwok-controller']}:10247"
+    elif backend == "hybrid":
+        # kwok-controller is a pod; the kind node forwards its fixed NodePort to it.
+        kwok = f"{api}:{KWOK_METRICS_NODEPORT}"
+    if kwok:
+        jobs.append({"job_name": "kwok-controller", "static_configs": [{"targets": [kwok]}]})
         # Synthetic usage gauges (catalog/kwok/metrics.yaml): one target per node from KWOK's discovery.
+        # Discovery reports kwok-controller's own address (a pod IP on hybrid), so it is rewritten.
         jobs.append({"job_name": "kwok-usage",
-                     "http_sd_configs": [{"url": f"http://{by_role['kwok-controller']}:10247/discovery/prometheus",
-                                          "refresh_interval": "15s"}],
+                     "http_sd_configs": [{"url": f"http://{kwok}/discovery/prometheus", "refresh_interval": "15s"}],
                      "relabel_configs": [{"source_labels": ["__metrics_path__"],
-                                          "regex": "/metrics/nodes/[^/]+/metrics/kuberep", "action": "keep"}]})
+                                          "regex": "/metrics/nodes/[^/]+/metrics/kuberep", "action": "keep"},
+                                         {"target_label": "__address__", "replacement": kwok}]})
     return api, jobs
 
 
@@ -252,6 +259,8 @@ class Observability:
     def install(self, lab: Lab, comp: Component) -> dict[str, str]:
         containers = lab.backend.containers()
         api, jobs = scrape_targets(lab.backend_name, containers)
+        if lab.backend_name == "hybrid":  # environments created before the service existed get it here
+            lab.kube.apply_file(str(KWOK_METRICS_SERVICE))
         workdir = self.workdir(lab, comp)
         cluster_credentials(Path(lab.state.kubeconfig), workdir / "certs")
         render_observability(lab, comp, workdir, container_network(api), jobs)

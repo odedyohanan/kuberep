@@ -54,5 +54,7 @@ Usage is synthetic, never a measurement. It applies to virtual (KWOK) targets on
 is ignored with a note in the result.
 
 The KWOK controller serves the gauges `kuberep_pod_cpu_usage_cores`, `kuberep_pod_memory_usage_bytes`,
-`kuberep_node_cpu_usage_cores` and `kuberep_node_memory_usage_bytes`. On the `kwok` backend the
-`observability` component scrapes them (job `kwok-usage`).
+`kuberep_node_cpu_usage_cores` and `kuberep_node_memory_usage_bytes`. On the `kwok` and `hybrid`
+backends the `observability` component scrapes them (job `kwok-usage`). On hybrid the KWOK controller is
+a pod, so KubeREP exposes its port on the kind node as NodePort 32247 (Service
+`kube-system/kuberep-kwok-metrics`) and Prometheus scrapes that, not the API server.

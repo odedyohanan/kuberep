@@ -31,6 +31,11 @@ def kwok_usage_files() -> list[Path]:
     return [KUBEREP_KWOK / "usage.yaml", KUBEREP_KWOK / "metrics.yaml"]
 
 
+# kwok-controller's HTTP port on every real node (catalog/kwok/metrics-nodeport.yaml).
+KWOK_METRICS_NODEPORT = 32247
+KWOK_METRICS_SERVICE = KUBEREP_KWOK / "metrics-nodeport.yaml"
+
+
 class HybridBackend(KindBackend):
     """kind control plane (real system pods) + KWOK controller managing virtual nodes in-cluster.
 
@@ -56,6 +61,7 @@ class HybridBackend(KindBackend):
             kube.wait_for(f"{crd} CRD", partial(kube.crd_exists, crd), timeout=120, interval=1)
         for f in kwok_usage_files():
             kube.apply_file(str(f))
+        kube.apply_file(str(KWOK_METRICS_SERVICE))
         kube.wait_for(
             "kwok-controller deployment",
             lambda: kube.deployment_ready(KWOK_NAMESPACE, "kwok-controller"),

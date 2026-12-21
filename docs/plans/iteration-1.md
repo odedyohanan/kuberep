@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); removing PKS's own testbed waits on the two gaps left under 7b. Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); removing PKS's own testbed waits on the one gap left under 7b (dataset columns). Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -133,6 +133,13 @@ only where a step touches a live cluster (marked **[cluster]**).
    get kubeadm patches for both config versions kind writes (v1beta3 below 1.36, v1beta4 from 1.36;
    kind ignores the one that does not match). The PKS recipe sets 5000/10000 and its smoke test
    checks the running scheduler's flags. Two gaps remain: dataset columns and the hybrid usage scrape.
+
+   **Hybrid usage scrape (2026-12-21).** On hybrid the KWOK controller is a pod on the pod network,
+   which the observability containers cannot reach. KubeREP now adds a NodePort Service (32247) for
+   it, and Prometheus scrapes the kind node's port, both for kwok-controller's own metrics and for the
+   per-node usage gauges found through KWOK's discovery (the pod-IP address it reports is rewritten).
+   The API server proxy would also work, but at 5 s intervals with one target per node it would load
+   the system under test. One gap remains: the PKS-specific dataset columns.
 8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures

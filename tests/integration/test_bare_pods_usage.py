@@ -1,4 +1,4 @@
-"""Real-cluster test for bare pods, limits and synthetic usage on a small KWOK environment (about 2 min).
+"""Real-cluster test for bare pods, limits and synthetic usage on a small KWOK and a hybrid environment (about 2 min each).
 
 Run: pytest -m integration tests/integration/test_bare_pods_usage.py
 Needs docker (with compose), kwokctl and the pinned Prometheus and Grafana images.
@@ -40,17 +40,21 @@ def _query(prom: str, q: str) -> list[dict]:
     return json.loads(body)["data"]["result"]
 
 
-def test_bare_pods_complete_and_report_usage(tmp_path, monkeypatch):
+@pytest.mark.parametrize("parent, topology", [
+    ("scheduler-large-scale", {"parameters": {"fleet.count": 2}}),  # kwok: kwok-controller container
+    ("batch-scheduling", None),  # hybrid: kwok-controller pod, scraped through the kind node's NodePort
+], ids=["kwok", "hybrid"])
+def test_bare_pods_complete_and_report_usage(tmp_path, monkeypatch, parent, topology):
     proj = tmp_path / ".kuberep"
     (proj / "profiles").mkdir(parents=True)
     (proj / "profiles" / "usage-lab.yaml").write_text(yaml.safe_dump({
         "apiVersion": "kuberep.dev/v1alpha1", "kind": "Profile", "metadata": {"name": "usage-lab"},
-        "spec": {"extends": "scheduler-large-scale", "workload_sources": ["synthetic", "trace", "file"]}}))
+        "spec": {"extends": parent, "workload_sources": ["synthetic", "trace", "file"]}}))
     monkeypatch.setenv("KUBEREP_PROJECT_DIR", str(proj))
     wfile = tmp_path / "workload.json"
     wfile.write_text(_workload().model_dump_json())
 
-    lab = Lab("usage-lab", name=ENV, results_dir=tmp_path / "results", topology={"parameters": {"fleet.count": 2}})
+    lab = Lab("usage-lab", name=f"{ENV}-{parent[:5]}", results_dir=tmp_path / "results", topology=topology)
     with lab:
         lab.install_component("observability")
         prom = lab.status()["endpoints"]["observability"]["prometheus"]

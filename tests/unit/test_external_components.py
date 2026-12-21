@@ -54,9 +54,31 @@ def test_kwok_targets_cover_the_control_plane() -> None:
 
 
 def test_kind_targets_are_the_api_server_only() -> None:
-    api, jobs = ext.scrape_targets("hybrid", ["kuberep-x-control-plane", "kuberep-x-worker"])
+    api, jobs = ext.scrape_targets("kind", ["kuberep-x-control-plane", "kuberep-x-worker"])
     assert api == "kuberep-x-control-plane"
     assert [j["job_name"] for j in jobs] == ["prometheus", "kube-apiserver"]
+
+
+def test_hybrid_scrapes_kwok_through_the_node_port() -> None:
+    api, jobs = ext.scrape_targets("hybrid", ["kuberep-x-control-plane", "kuberep-x-worker"])
+    assert api == "kuberep-x-control-plane"
+    assert [j["job_name"] for j in jobs] == ["prometheus", "kube-apiserver", "kwok-controller", "kwok-usage"]
+    kwok = "kuberep-x-control-plane:32247"
+    assert jobs[2]["static_configs"] == [{"targets": [kwok]}]
+    usage = jobs[3]
+    assert usage["http_sd_configs"][0]["url"] == f"http://{kwok}/discovery/prometheus"
+    # discovery reports the pod IP, which the docker network cannot reach
+    assert {"target_label": "__address__", "replacement": kwok} in usage["relabel_configs"]
+
+
+def test_node_port_matches_the_service_file() -> None:
+    import yaml
+
+    from kuberep.backends.hybrid import KWOK_METRICS_NODEPORT, KWOK_METRICS_SERVICE
+
+    svc = yaml.safe_load(KWOK_METRICS_SERVICE.read_text())
+    assert svc["spec"]["ports"][0]["nodePort"] == KWOK_METRICS_NODEPORT
+    assert svc["spec"]["selector"] == {"app": "kwok-controller"}
 
 
 def test_existing_backend_refused() -> None:
