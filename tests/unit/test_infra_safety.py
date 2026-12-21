@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 
 import pytest
-from infra_fixtures import local_kubeconfig
 
 from kuberep import tools
 from kuberep.errors import SafetyError
@@ -17,6 +16,8 @@ from kuberep.safety import (
     assert_owned,
     default_kubeconfig_paths,
 )
+
+from .infra_fixtures import local_kubeconfig
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "[::1]", "127.1.2.3"])

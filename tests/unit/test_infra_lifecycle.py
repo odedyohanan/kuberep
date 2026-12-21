@@ -7,11 +7,12 @@ import shutil
 from pathlib import Path
 
 import pytest
-from infra_fixtures import local_kubeconfig
 
 from kuberep import Lab
 from kuberep.errors import ConfigError, EnvironmentNotFound, SafetyError
 from kuberep.state import EnvState, envs_dir, resolve_env, set_current, validate_env_name
+
+from .infra_fixtures import local_kubeconfig
 
 
 def test_env_name_validation() -> None:
