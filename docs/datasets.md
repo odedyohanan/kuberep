@@ -34,11 +34,24 @@ In the run's result directory, under `dataset/`:
 | file | one row per | contents |
 |---|---|---|
 | `pod_lifecycle.parquet` | pod and transition | `created`, `scheduled`, `running`, `finished`, `deleted`, each the first time it was seen |
-| `node_state.parquet` | node and sample | allocatable CPU, memory and GPUs; what this run's active pods request on it; pod count |
+| `node_state.parquet` | node and sample | allocatable CPU, memory and GPUs; what this run's active pods request on it; pod count; synthetic usage (virtual nodes) |
 | `scheduling_decisions.parquet` | pod | chosen node, requests, created, scheduled, running and finished times, pending time, unschedulable reason, preemption |
+| `jobs.parquet` | workload job | the workload as submitted: class, arrival, requests, limits, duration, priority, queue, usage profile parameters, and a `source_<key>` column per key of the jobs' `source` |
+| `pod_usage.parquet` | running pod and node sample | the synthetic usage model's true CPU (millicores) and memory (MiB) at the pod's age |
 | `dataset.yaml` | - | schema version, run id, sample interval, row counts, and a description of every column |
 
-Every row has `run_id`, so datasets from many runs can be concatenated.
+Every row has `run_id`, so datasets from many runs can be concatenated. Join pods to their job with
+`job` (the pods' `kuberep.dev/job` label). `jobs.parquet` is written by batch scenarios; other
+scenarios leave it empty.
+
+## Usage ground truth
+
+For jobs with usage profiles ([workloads.md](workloads.md)) on virtual nodes, `pod_usage.parquet`
+and the `cpu_usage_m` / `mem_usage_mi` columns of `node_state.parquet` hold the usage model's true
+value at each node sample. They are computed from the profile at the pod's age (seconds since its
+`creationTimestamp`), the same function KWOK evaluates for its gauges, so they do not depend on scrape
+timing. A pod counts from `running` until `finished` or `deleted`. On real nodes the columns are empty:
+nothing measured them.
 
 ## Times
 

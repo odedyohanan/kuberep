@@ -1,6 +1,6 @@
 # Iteration 1 plan: minimal core, project recipes, addons
 
-Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); removing PKS's own testbed waits on the one gap left under 7b (dataset columns). Target: about two weeks of part-time work. No deadline.
+Status: in progress (2026-12-14). Steps 1-6, 8 and 9 done; step 7 done (7a, 7b); the gaps listed under 7b are closed; removing PKS's own testbed is PKS's call. Target: about two weeks of part-time work. No deadline.
 
 ## Direction
 
@@ -140,6 +140,13 @@ only where a step touches a live cluster (marked **[cluster]**).
    per-node usage gauges found through KWOK's discovery (the pod-IP address it reports is rewritten).
    The API server proxy would also work, but at 5 s intervals with one target per node it would load
    the system under test. One gap remains: the PKS-specific dataset columns.
+
+   **Dataset columns (2026-12-21).** The recorder now writes the workload as submitted
+   (`jobs.parquet`, with a `source_<key>` column per `source` key, so PKS's `regime` arrives as
+   `source_regime`) and the usage model's true values (`pod_usage.parquet`, plus per-node sums in
+   `node_state`), computed at pod age as KWOK does. Dataset schema version 2. The PKS smoke test checks
+   the regime, the profiles and the usage values against its own trace and usage model. No gap is left
+   before PKS can drop its own testbed; that removal is PKS's decision.
 8. **Agent proof.** A fresh Claude Code session in an empty project, given only the agent guide, writes
    a recipe (for example Kueue plus the recorder) and gets it through `validate`, `up`, `verify`,
    one run and `down` without any change to KubeREP code. Record tokens, wall time and failures

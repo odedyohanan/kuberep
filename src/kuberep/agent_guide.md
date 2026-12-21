@@ -42,7 +42,7 @@ Control-plane flags, applied when the environment is created:
   the cluster; URLs in `kuberep status`). On kind/hybrid profiles also kueue, volcano, kai-scheduler
   and chaos-mesh.
 - Collectors (in the profile): kubernetes-events, node-inventory, recorder. The recorder writes
-  results/<run-id>/dataset/{pod_lifecycle,node_state,scheduling_decisions}.parquet and
+  results/<run-id>/dataset/{pod_lifecycle,node_state,scheduling_decisions,jobs,pod_usage}.parquet and
   dataset.yaml. The run's `dataset_pods` metric is the pod count.
 - Project Python plugins: `.kuberep/plugins/x.py`, listed in the profile as `plugins: [x.py]`.
 

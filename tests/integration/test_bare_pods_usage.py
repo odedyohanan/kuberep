@@ -11,6 +11,7 @@ import json
 import os
 import time
 
+import pyarrow.parquet as pq
 import pytest
 import yaml
 
@@ -28,9 +29,9 @@ def _workload() -> BatchWorkload:
     cpu = {"profile": "constant", "base": 250}
     mem = {"profile": "ramp", "base": 64, "peak": 128, "period_s": 10}
     jobs = [Job(id=f"p{i}", arrival_s=i, object="pod", cpu="500m", memory="256Mi", cpu_limit="1",
-                memory_limit="512Mi", duration_s=DURATION_S, usage={"cpu": cpu, "memory": mem})
+                memory_limit="512Mi", duration_s=DURATION_S, usage={"cpu": cpu, "memory": mem}, source={"k": "v"})
             for i in range(3)]
-    jobs.append(Job(id="j0", arrival_s=0, duration_s=5, usage={"cpu": cpu}))  # a Job next to bare pods
+    jobs.append(Job(id="j0", arrival_s=0, duration_s=5, usage={"cpu": cpu}, source={"k": "v"}))  # a Job next to bare pods
     return BatchWorkload(name="usage", generator="test", jobs=jobs)
 
 
@@ -49,7 +50,8 @@ def test_bare_pods_complete_and_report_usage(tmp_path, monkeypatch, parent, topo
     (proj / "profiles").mkdir(parents=True)
     (proj / "profiles" / "usage-lab.yaml").write_text(yaml.safe_dump({
         "apiVersion": "kuberep.dev/v1alpha1", "kind": "Profile", "metadata": {"name": "usage-lab"},
-        "spec": {"extends": parent, "workload_sources": ["synthetic", "trace", "file"]}}))
+        "spec": {"extends": parent, "workload_sources": ["synthetic", "trace", "file"],
+                 "add_collectors": ["recorder"]}}))
     monkeypatch.setenv("KUBEREP_PROJECT_DIR", str(proj))
     wfile = tmp_path / "workload.json"
     wfile.write_text(_workload().model_dump_json())
@@ -79,3 +81,15 @@ def test_bare_pods_complete_and_report_usage(tmp_path, monkeypatch, parent, topo
         mem = _query(prom, "max_over_time(kuberep_pod_memory_usage_bytes[10m])")
         peak = max(float(x["value"][1]) for x in mem)
         assert 64 * 2**20 < peak <= 128 * 2**20, mem
+
+        # The recorder's dataset: the submitted workload and the model's true usage.
+        d = r.directory / "dataset"
+        jobs = pq.read_table(d / "jobs.parquet").to_pylist()
+        assert {j["job"] for j in jobs} == {"p0", "p1", "p2", "j0"}
+        assert {j["cpu_profile"] for j in jobs} == {"constant"} and {j["source_k"] for j in jobs} == {"v"}
+        usage = pq.read_table(d / "pod_usage.parquet").to_pylist()
+        bare_usage = [u for u in usage if u["job"].startswith("p")]
+        assert {u["pod_name"] for u in bare_usage} == {p["name"] for p in bare}
+        assert all(u["cpu_usage_m"] == 250 and 64 <= u["mem_usage_mi"] <= 128 for u in bare_usage), bare_usage
+        nodes = pq.read_table(d / "node_state.parquet").to_pylist()
+        assert max(n["cpu_usage_m"] or 0 for n in nodes) >= 250
