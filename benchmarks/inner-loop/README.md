@@ -72,4 +72,6 @@ Afterwards, delete the clusters the sessions left behind (`kind get clusters`, `
   conclusions.
 - The `with` arm's repository already contains `kuberep-component.yaml`: it measures a project that
   has adopted KubeREP, not the cost of adopting it.
-- The `env`/`code` split is a command-name heuristic.
+- The `env`/`code` split is a command-name heuristic. It breaks for agents that put an edit and
+  cluster commands in one call (Sonnet does): those calls count as code. Compare wall time and total tokens instead.
+- Keep the printed preambles outside the run folder: agents list the parent folder and may read them.

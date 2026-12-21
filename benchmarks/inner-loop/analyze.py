@@ -23,11 +23,14 @@ SETUP_STEP = re.compile(r"^\s*(export\s|cd\s)")
 
 def shown(command: str, limit: int = 160) -> str:
     """The command without the session's ``export ...; cd ...`` prefix, first line, ``limit`` chars."""
-    first = command.strip().splitlines()[0] if command.strip() else ""
-    steps = [s.strip() for s in re.split(r"\s*(?:&&|;)\s*", first)]
-    while len(steps) > 1 and SETUP_STEP.match(steps[0]):
-        steps.pop(0)
-    return " && ".join(steps)[:limit]
+    lines = [line for line in command.strip().splitlines() if line.strip()]
+    for i, line in enumerate(lines):
+        steps = [s.strip() for s in re.split(r"\s*(?:&&|;)\s*", line)]
+        while steps and SETUP_STEP.match(steps[0]):
+            steps.pop(0)
+        if steps or i == len(lines) - 1:
+            return " && ".join(steps or [line.strip()])[:limit]
+    return ""
 
 
 @dataclass

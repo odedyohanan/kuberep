@@ -194,6 +194,15 @@ only where a step touches a live cluster (marked **[cluster]**).
    without KubeREP was the fastest. One run per cell. Next: repeats, a stronger model, and a task
    whose environment is harder than one kind cluster. Building it found and closed a guide gap: the
    guide did not describe `operator-dev`, `kuberep deploy` or `kuberep test`.
+
+   **Repeats and Sonnet (2026-12-21).** Three Haiku runs and two Sonnet 5.5 runs, 20 sessions, all
+   correct. Details: `benchmarks/inner-loop/results/2026-12-21-repeats-sonnet.md`. H2 held in 10 of
+   10 sessions, and H3 failed in 5 of 5. KubeREP used more input tokens in every run (median +14%,
+   range +4% to +52%). It halved Haiku's first-session time (125 s against 250 s), but not Sonnet's,
+   which set kind up by hand just as fast. Sonnet used about half of Haiku's tokens in both arms.
+   What KubeREP reliably adds is the declared reconciliation test. Tokens follow turns, not the
+   environment, so H1 does not hold for a one-kind-cluster task. Next: a task whose environment is
+   harder, such as a multi-component stack or a fresh image pull.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 

@@ -56,6 +56,7 @@ def test_shown_drops_the_session_prefix() -> None:
     assert analyze.shown("cd /r; docker build -t a . && kind load docker-image a") == \
         "docker build -t a . && kind load docker-image a"
     assert analyze.shown("export A=1") == "export A=1"
+    assert analyze.shown("export A=1; cd /r\nkubectl get pods\nmore") == "kubectl get pods"
 
 
 def test_analyze_counts_tokens_calls_and_shares() -> None:
