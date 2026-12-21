@@ -213,6 +213,14 @@ only where a step touches a live cluster (marked **[cluster]**).
      2 minutes for readiness plus a functional check.
    - Without KubeREP, every session fixed the CA in the kind node by hand.
    - It found a bug: `$KUBECONFIG` set to KubeREP's own env kubeconfig is refused as "the default".
+
+   **Adoption cost (2026-12-21).** A KubeREP arm with no component file, 4 sessions, all correct.
+   Details: `benchmarks/inner-loop/results/2026-12-21-adopt.md`.
+   - Adopting costs more than either alternative. Sonnet used about twice the tokens of an adopted
+     repo, and 3-6 times the time.
+   - Three agents wrote the component file, and all three put a file path under `crds:` (it takes
+     CRD names). Each paid the 180 s deploy timeout for it.
+   - Fixes: fail fast on such entries, a scaffold command, and `DevComponent` in `schema --help`.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 
