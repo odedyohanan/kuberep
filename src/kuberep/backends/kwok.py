@@ -124,6 +124,10 @@ class KwokBackend(Backend):
         return normalize_version(self.kubernetes_version) or DEFAULT_KWOK_KUBE_VERSION
 
     def _kwokctl(self, *args: str, timeout: float = 900, check: bool = True):
+        # Tamper check on the user's kubeconfigs only. default_kubeconfig_paths() leaves out
+        # KubeREP's own env kubeconfigs (an agent may export KUBECONFIG=<env kubeconfig>), so an edit
+        # by kwokctl there is not caught. That is acceptable: tools.run gives kwokctl an isolated KUBECONFIG
+        # and create/delete pass --kubeconfig <_scratch_kubeconfig>, so it never sees those files.
         before = _digest(default_kubeconfig_paths())
         proc = tools.run(["kwokctl", "--name", self._short, *args], env=self._env, timeout=timeout,
                          check=check)
