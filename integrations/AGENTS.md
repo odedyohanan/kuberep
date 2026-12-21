@@ -21,6 +21,12 @@ touches ~/.kube/config. Add `--json` to any command for machine-readable output.
 5. Between tasks: `kuberep reset -e ENV -y` (keeps the cluster; much faster than recreating).
 6. Done: `kuberep down -e ENV -y`. `kuberep status --all` lists environments.
 
+## Controllers and operators you are developing
+`kuberep up operator-dev --name dev` (one kind node, ~1 min). A `kuberep-component.yaml` next to the code
+says how to build and apply it (`kuberep schema DevComponent`). After each change, `kuberep deploy DIR
+-e dev` rebuilds the image, loads it into kind, applies CRDs and manifests and waits until ready;
+`kuberep test -e dev` runs the component's declared test. Keep `dev` between tasks and sessions.
+
 ## Recipes (per project, committed)
 Put YAML in `.kuberep/profiles/` at the repository root. KubeREP finds it from any subdirectory.
 ```yaml
@@ -35,8 +41,7 @@ spec:
 ```
 Check it with `kuberep catalog validate` and `kuberep catalog show my-env`. Lists replace the parent's,
 `add_*` appends, and maps merge. Unknown fields are errors.
-Control-plane flags, applied when the environment is created:
-`control_plane_args: {kube-scheduler: {kube-api-qps: 5000, kube-api-burst: 10000}}`.
+Control-plane flags (at creation): `control_plane_args: {kube-scheduler: {kube-api-qps: 5000}}`.
 
 ## Addons
 - Components (`kuberep component install NAME -e ENV`): observability (Prometheus + Grafana next to
