@@ -37,9 +37,11 @@ Read from each session's transcript (Claude Code JSONL):
 
 - tokens: all input processed (fresh + cache writes + cache reads), cache reads, output, and the
   final context size;
-- tool calls and failed tool calls, split into `env` (commands that run kind, kubectl, kuberep,
-  docker, helm, kwokctl or colima) and `code` (reading, searching and editing files, and other
-  commands);
+- tool calls and failed tool calls, split into `env` (shell commands that run kind, kubectl,
+  kuberep, docker, helm, kwokctl or colima) and `code` (reading, searching and editing files, and
+  other commands). Agents batch steps into one call; a call whose first step reads or inspects files
+  (`cat`, `ls`, `git`, ...) counts as `code`, after dropping the session's `export ...; cd ...`
+  prefix;
 - the environment share: the `env` part of all tool input and output text, by characters. Tool text
   is what fills the context, so this approximates the share of context tokens spent on the
   environment (H1);

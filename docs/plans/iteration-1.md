@@ -182,6 +182,18 @@ only where a step touches a live cluster (marked **[cluster]**).
    unprompted; H3: reuse is where KubeREP saves most). They need the inner-loop benchmark: a small
    controller repo, "change X and verify it in a cluster", run twice in a row, with and without
    KubeREP.
+
+   **Inner-loop benchmark, first run (2026-12-21, Haiku 5.5).** `benchmarks/inner-loop`: change the
+   example controller and verify it in a cluster, in two sessions, with and without KubeREP.
+   Details: `benchmarks/inner-loop/results/2026-12-21-haiku.md`. All four sessions did the task. With
+   KubeREP the first task took 117 s instead of 250 s, and the agent also ran the project's
+   reconciliation test, but it used about 12% more input tokens. H2 held: the agent used KubeREP
+   from CLAUDE.md without being told to. H1 did not hold at this size: the environment was about a
+   fifth of the tool text, and most tokens are the agent's fixed overhead. Its cost shows in wall
+   time. H3 did not hold: a kind cluster kept running is just as reusable, and the second session
+   without KubeREP was the fastest. One run per cell. Next: repeats, a stronger model, and a task
+   whose environment is harder than one kind cluster. Building it found and closed a guide gap: the
+   guide did not describe `operator-dev`, `kuberep deploy` or `kuberep test`.
 9. **Agent guide.** `kuberep agent-guide` prints a contract of at most 60 lines: commands, recipe
    format, addons, exit codes. The same text ships as a Claude Code skill and an `AGENTS.md` block.
 

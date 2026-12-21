@@ -45,6 +45,17 @@ def test_category() -> None:
     assert analyze.category("Bash", {"command": "python3 -m py_compile controller.py"}) == "code"
     assert analyze.category("Bash", {"command": "grep kindness notes.txt"}) == "code"  # word boundary
     assert analyze.category("Edit", {"file_path": "config/crd.yaml"}) == "code"
+    # a call that starts by reading files is code work, whatever it runs at the end
+    assert analyze.category("Bash", {"command": "cd r && cat controller.py && docker ps"}) == "code"
+    assert analyze.category("Bash", {"command": "python3 -m py_compile c.py && docker build ."}) == "env"
+    assert analyze.category("Bash", {"command": 'K="kubectl --kubeconfig x" && $K get cm'}) == "env"
+
+
+def test_shown_drops_the_session_prefix() -> None:
+    assert analyze.shown("export PATH=/x:$PATH KUBECONFIG=/k; cd /r && kind create cluster\nmore") == "kind create cluster"
+    assert analyze.shown("cd /r; docker build -t a . && kind load docker-image a") == \
+        "docker build -t a . && kind load docker-image a"
+    assert analyze.shown("export A=1") == "export A=1"
 
 
 def test_analyze_counts_tokens_calls_and_shares() -> None:

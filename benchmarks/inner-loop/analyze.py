@@ -18,6 +18,16 @@ from pathlib import Path
 from typing import Any
 
 ENV_COMMAND = re.compile(r"\b(kind|kubectl|kuberep|docker|helm|kwokctl|colima)\b")
+SETUP_STEP = re.compile(r"^\s*(export\s|cd\s)")
+
+
+def shown(command: str, limit: int = 160) -> str:
+    """The command without the session's ``export ...; cd ...`` prefix, first line, ``limit`` chars."""
+    first = command.strip().splitlines()[0] if command.strip() else ""
+    steps = [s.strip() for s in re.split(r"\s*(?:&&|;)\s*", first)]
+    while len(steps) > 1 and SETUP_STEP.match(steps[0]):
+        steps.pop(0)
+    return " && ".join(steps)[:limit]
 
 
 @dataclass
@@ -45,10 +55,19 @@ class Metrics:
                 "env_share": round(self.env_share, 3), "env_commands": len(self.commands)}
 
 
+# A command that starts by reading or inspecting files is code work, even if it also runs, say,
+# `docker ps` at the end: agents batch several steps into one call.
+READ_FIRST = {"cat", "ls", "find", "git", "head", "tail", "sed", "grep", "rg", "echo", "wc", "diff", "tree"}
+
+
 def category(tool: str, args: dict[str, Any]) -> str:
-    if tool == "Bash" and ENV_COMMAND.search(str(args.get("command", ""))):
-        return "env"
-    return "code"
+    if tool != "Bash":
+        return "code"
+    real = shown(str(args.get("command", "")), limit=100_000)
+    words = real.split()
+    if words and words[0] in READ_FIRST:
+        return "code"
+    return "env" if ENV_COMMAND.search(real) else "code"
 
 
 def _ts(entry: dict[str, Any]) -> float | None:
@@ -97,7 +116,7 @@ def analyze(lines: list[str], name: str = "session") -> Metrics:
                 m.chars[cat] += len(json.dumps(args))
                 pending[str(c.get("id"))] = (cat, t)
                 if cat == "env":
-                    m.commands.append(str(args.get("command", "")).strip().splitlines()[0][:160])
+                    m.commands.append(shown(str(args.get("command", ""))))
         else:
             for c in content if isinstance(content, list) else []:
                 if not isinstance(c, dict) or c.get("type") != "tool_result":
