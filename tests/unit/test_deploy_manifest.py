@@ -161,3 +161,92 @@ def test_crds_entries_must_be_crd_names(tmp_path: Path, entry: str) -> None:
 def test_crds_entry_accepts_a_crd_name(tmp_path: Path) -> None:
     write_component(tmp_path, {"crds": ["greetings.demo.example.com"]})
     assert load_component(tmp_path)[0].spec.crds == ["greetings.demo.example.com"]
+
+
+class FakeExt:
+    """``kube.ext``: CRDs exist once named in ``crds``; ``appear_on_apply`` ones show up when resources are applied."""
+
+    def __init__(self, crds: set[str], appear_on_apply: set[str] = frozenset()) -> None:  # type: ignore[assignment]
+        self.crds, self.appear_on_apply = set(crds), set(appear_on_apply)
+        self.calls: list[tuple] = []
+
+    def read_custom_resource_definition(self, name: str):  # noqa: ANN201
+        from types import SimpleNamespace
+
+        from kubernetes.client.rest import ApiException
+
+        self.calls.append(("read_crd", name))
+        if name not in self.crds:
+            raise ApiException(status=404)
+        cond = SimpleNamespace(type="Established", status="True")
+        return SimpleNamespace(status=SimpleNamespace(conditions=[cond]))
+
+
+class FakeKube:
+    def __init__(self, ext: FakeExt) -> None:
+        self.ext, self.calls = ext, ext.calls  # one log, to check the order
+
+    def kubectl(self, *args: str, **_: object):  # noqa: ANN201
+        from types import SimpleNamespace
+
+        self.calls.append(("kubectl",) + args)
+        if args[0] == "apply" and "-n" in args:  # the resources: the controller starts and creates its CRDs
+            self.ext.crds |= self.ext.appear_on_apply
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def ensure_namespace(self, ns: str, labels: dict) -> None:
+        self.calls.append(("ensure_namespace", ns))
+
+    def wait_for(self, what: str, predicate, timeout: float, interval: float = 0) -> float:  # noqa: ANN001
+        from kuberep.errors import ComponentError
+
+        if not predicate():
+            raise ComponentError(f"timed out after {timeout:.0f}s waiting for {what}")
+        return 0.0
+
+    def deployment_ready(self, ns: str, name: str) -> bool:
+        return True
+
+
+def fake_lab(tmp_path: Path, kube: FakeKube):  # noqa: ANN201
+    from types import SimpleNamespace
+
+    from kuberep.config import Capability
+
+    return SimpleNamespace(name="dev", backend_name="kind", kube=kube, kubeconfig=None,
+                           capabilities={Capability.REAL_CONTAINERS, Capability.IMAGE_LOADING},
+                           state=SimpleNamespace(status="ready", dir=tmp_path / "env"),
+                           results_dir=str(tmp_path / "results"))
+
+
+def deploy_with(tmp_path: Path, kube: FakeKube) -> dict:
+    from kuberep.deploy import deploy
+
+    comp_dir = write_component(tmp_path / "comp", {"image": None, "crds": ["widgets.demo.example.com"]})
+    return deploy(fake_lab(tmp_path, kube), comp_dir, wait=True)  # type: ignore[arg-type]
+
+
+def test_spec_crd_already_in_the_cluster_is_waited_for_before_the_apply(tmp_path: Path) -> None:
+    kube = FakeKube(FakeExt({"widgets.demo.example.com"}))
+    rec = deploy_with(tmp_path, kube)
+    assert "crds_expected_from_controller" not in rec
+    order = [c[0] if c[0] != "kubectl" else " ".join(c[:2]) for c in kube.calls]
+    assert order.index("read_crd") < order.index("ensure_namespace")  # checked before anything is created
+
+
+def test_spec_crd_created_by_the_controller_is_waited_for_after_the_apply(tmp_path: Path) -> None:
+    kube = FakeKube(FakeExt(set(), appear_on_apply={"widgets.demo.example.com"}))
+    rec = deploy_with(tmp_path, kube)
+    assert rec["crds_expected_from_controller"] == ["widgets.demo.example.com"]
+    applied = next(i for i, c in enumerate(kube.calls) if c[:2] == ("kubectl", "apply"))
+    reads = [i for i, c in enumerate(kube.calls) if c[0] == "read_crd"]
+    assert reads[0] < applied < reads[-1]  # checked before, waited for after the apply
+
+
+def test_spec_crd_nothing_creates_fails_with_a_clear_message(tmp_path: Path) -> None:
+    from kuberep.errors import ComponentError
+
+    kube = FakeKube(FakeExt(set()))
+    with pytest.raises(ComponentError, match="widgets.demo.example.com listed in spec.crds does not exist") as err:
+        deploy_with(tmp_path, kube)
+    assert "manifests.paths" in (err.value.hint or "")

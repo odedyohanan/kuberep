@@ -89,7 +89,9 @@ spec:
     build_args: {}
   manifests: {paths: [config/crd.yaml, config/rbac.yaml, config/deployment.yaml]}   # or {kustomize: config/}
   crds: [greetings.demo.kuberep.dev]  # CRD *names*, extra to wait for; CRDs in the manifests are added automatically.
-                                      # A file path here is rejected, and a name that nothing creates fails at once.
+                                      # A file path here is rejected. A name not in the manifests or the cluster is
+                                      # waited for after the apply (a controller may create it), then fails 30 s
+                                      # after the Deployments are ready.
   readiness: {deployments: [greeting-operator], timeout: 180}
   controller:
     deployment: greeting-operator      # restart/stop steps and log collection

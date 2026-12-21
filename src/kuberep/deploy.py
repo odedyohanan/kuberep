@@ -114,6 +114,7 @@ class TestSpec(Strict):
     definition: str | None = Field(None, description="ReconciliationTest file (relative to the component dir)")
 
 
+CRD_GRACE_SECONDS = 30  # how long a spec.crds name absent at apply time may take to appear (see deploy())
 CRD_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$")
 
 
@@ -444,18 +445,23 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
         raise SafetyError(f"refusing to deploy '{name}': {len(clash)} object(s) already exist and are not owned by it: "
                           f"{', '.join(clash[:10])}",
                           hint="rename the objects, or remove the other owner's objects yourself")
-    kube.ensure_namespace(comp.spec.namespace, labels={COMPONENT_LABEL: name})
-    t0 = time.monotonic()
+    # spec.crds names that neither the manifests nor the cluster have yet. A controller may create them
+    # when it starts, so they are not an error here: they are waited for after the apply, once the
+    # Deployments are ready, for CRD_GRACE_SECONDS. Checked before anything is created.
     shipped = {c["metadata"]["name"] for c in rendered["crds"]}
     absent = [c for c in comp.spec.crds if c not in shipped and not _crd_exists(kube, c)]
-    if absent:  # nothing would ever create them: fail now instead of after the readiness timeout
-        raise ConfigError(f"CRD(s) {', '.join(absent)} listed in spec.crds are neither in the manifests nor in "
-                          f"the cluster", hint="add the CRD manifest to manifests.paths, or install it first")
+    if absent:
+        log.warning("CRD(s) %s in spec.crds are not in the manifests or the cluster yet; waiting %ss for them "
+                    "after the apply (a controller may create them)", ", ".join(absent), CRD_GRACE_SECONDS)
+        rec["crds_expected_from_controller"] = absent
+    kube.ensure_namespace(comp.spec.namespace, labels={COMPONENT_LABEL: name})
+    t0 = time.monotonic()
     if rendered["crds"]:
         kube.kubectl("apply", "-f", str(out / "crds.yaml"))
     if wait:
         for crd in rendered["crd_names"]:
-            kube.wait_for(f"CRD {crd} Established", lambda c=crd: _crd_established(kube, c), tmo, interval=0.5)
+            if crd not in absent:
+                kube.wait_for(f"CRD {crd} Established", lambda c=crd: _crd_established(kube, c), tmo, interval=0.5)
     kube.kubectl("apply", "-n", comp.spec.namespace, "-f", str(out / "resources.yaml"))
     rec["apply_seconds"] = round(time.monotonic() - t0, 2)
     if wait:
@@ -471,6 +477,16 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
                 raise ComponentError(f"{exc}", hint=f"pod logs and events were written to {tools.redact(str(diag))}; "
                                                     f"also try `kuberep logs -n {comp.spec.namespace} -l "
                                                     f"{COMPONENT_LABEL}={name}`") from exc
+        for crd in absent:
+            try:
+                kube.wait_for(f"CRD {crd} Established", lambda c=crd: _crd_established(kube, c),
+                              CRD_GRACE_SECONDS, interval=0.5)
+            except ComponentError as exc:
+                raise ComponentError(
+                    f"CRD {crd} listed in spec.crds does not exist {CRD_GRACE_SECONDS}s after the Deployments became "
+                    f"ready: it is not in the manifests, and neither the cluster nor the controller created it",
+                    hint="add the CRD manifest to manifests.paths, install it first, or fix the name "
+                         "(<plural>.<group>)") from exc
         rec["ready_seconds"] = round(time.monotonic() - t0, 2)
     rec["total_seconds"] = round(time.monotonic() - t_all, 2)
     (out / "deployment.json").write_text(json.dumps(rec, indent=2, sort_keys=True, default=str))
