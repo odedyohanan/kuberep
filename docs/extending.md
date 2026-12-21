@@ -419,7 +419,7 @@ spec:
 ## Adding a collector
 
 Collectors wrap a run: `start(ctx)` is called before the runner, `stop(ctx, run_objects)` after it
-(also on failure). `stop` returns metrics and may write files with `ctx.artifacts`. A collector
+(also on failure) and before the runner's cleanup, so the run's pods still exist in `stop`. `stop` returns metrics and may write files with `ctx.artifacts`. A collector
 metric whose name the runner already emitted is dropped, and a collector exception becomes a
 `limitations` entry (`collector <NAME> failed: ...`) instead of failing the run.
 
@@ -455,6 +455,11 @@ class NamespaceCountCollector(Collector):
 
 With the CLI, list the module in `KUBEREP_PLUGINS`. With the SDK, import it and pass
 `lab.run(..., collectors=["kubernetes-events", "namespace-count"])`.
+
+A built-in collector goes in `src/kuberep/observe/collectors.py`, or in its own module under
+`observe/` that is imported at the bottom of `collectors.py` (as `recorder` is), so it registers
+whenever collectors are loaded. Add a row to the table above and a unit test with a fake `ctx.kube`
+(see `tests/unit/test_recorder.py`).
 
 ## Adding a component functional check
 
