@@ -1,7 +1,7 @@
 """Create one arm's repository for the inner-loop benchmark and print its session preamble.
 
     python benchmarks/inner-loop/setup.py --arm with|without|adopt --out DIR [--kuberep-bin DIR]
-                                          [--ca-file PEM]
+                                          [--ca-file PEM] [--guide all|operator]
 
 DIR must not exist. The repository is a fresh git repo with one commit. ``--kuberep-bin`` is the
 directory holding the ``kuberep`` executable (default: the one next to this Python); the ``with`` and
@@ -57,7 +57,7 @@ def neutralize(text: str) -> str:
     return text
 
 
-def build(arm: str, out: Path) -> None:
+def build(arm: str, out: Path, guide: str = "all") -> None:
     if out.exists():
         raise SystemExit(f"{out} exists; choose a new directory")
     out.mkdir(parents=True)
@@ -72,9 +72,9 @@ def build(arm: str, out: Path) -> None:
             f.write_text(neutralize(f.read_text()))
     (out / "README.md").write_text((HERE / "repo-README.md").read_text())
     if arm != "without":
-        guide = subprocess.run([sys.executable, "-m", "kuberep.cli", "agent-guide"], capture_output=True,
-                               text=True, check=True).stdout
-        (out / "CLAUDE.md").write_text(guide)
+        text = subprocess.run([sys.executable, "-m", "kuberep.cli", "agent-guide", "--for", guide],
+                              capture_output=True, text=True, check=True).stdout
+        (out / "CLAUDE.md").write_text(text)
     git = ["git", "-C", str(out), "-c", "user.name=bench", "-c", "user.email=bench@example.invalid"]
     subprocess.run([*git, "init", "-q"], check=True)
     subprocess.run([*git, "add", "-A"], check=True)
@@ -114,13 +114,15 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--kuberep-bin", type=Path, default=Path(sys.executable).parent)
     ap.add_argument("--ca-file", type=Path, help="CA certificate of a TLS-intercepting proxy")
+    ap.add_argument("--guide", choices=["all", "operator"], default="all",
+                    help="which `kuberep agent-guide --for` text becomes CLAUDE.md (with/adopt arms)")
     a = ap.parse_args()
     out = a.out.resolve()
     if a.ca_file and not a.ca_file.is_file():
         raise SystemExit(f"{a.ca_file} is not a file")
     ca = a.ca_file.resolve() if a.ca_file else None
     text = preamble(a.arm, out, a.kuberep_bin.resolve(), ca)  # checks the tools before creating anything
-    build(a.arm, out)
+    build(a.arm, out, a.guide)
     print(text, end="")
 
 

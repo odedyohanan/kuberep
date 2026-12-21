@@ -143,3 +143,15 @@ def test_deploy_rejected_without_real_containers(tmp_path: Path) -> None:
                                                                         Capability.VIRTUAL_NODES})
     with pytest.raises(CapabilityError, match="no real container runtime"):
         deploy(lab, write_component(tmp_path))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("entry", ["config/crd.yaml", "crd.yaml", "./config", "Greetings.Demo.Example"])
+def test_crds_entries_must_be_crd_names(tmp_path: Path, entry: str) -> None:
+    write_component(tmp_path, {"crds": [entry]})
+    with pytest.raises(ConfigError, match="not a CRD name"):
+        load_component(tmp_path)
+
+
+def test_crds_entry_accepts_a_crd_name(tmp_path: Path) -> None:
+    write_component(tmp_path, {"crds": ["greetings.demo.example.com"]})
+    assert load_component(tmp_path)[0].spec.crds == ["greetings.demo.example.com"]

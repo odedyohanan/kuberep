@@ -34,10 +34,20 @@ EXPERIMENT_SELECTOR = f"{OWNED_SELECTOR},!{COMPONENT_LABEL}"
 
 
 def default_kubeconfig_paths() -> list[Path]:
+    """The user's kubeconfigs: ~/.kube/config and every $KUBECONFIG entry, except KubeREP's own.
+
+    An agent often exports ``KUBECONFIG=$(kuberep kubeconfig -e ENV)``; that file lives under
+    ``$KUBEREP_HOME/envs`` and is the environment's isolated kubeconfig, not the user's default.
+    """
+    from .state import envs_dir
+
+    own = envs_dir().expanduser().resolve()
     paths = [Path.home() / ".kube" / "config"]
     env = os.environ.get("KUBECONFIG")
     if env:
-        paths += [Path(p) for p in env.split(os.pathsep) if p]
+        for entry in env.split(os.pathsep):
+            if entry and not Path(entry).expanduser().resolve().is_relative_to(own):
+                paths.append(Path(entry))
     return [p.expanduser().resolve() for p in paths]
 
 

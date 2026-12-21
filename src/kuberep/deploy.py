@@ -114,14 +114,29 @@ class TestSpec(Strict):
     definition: str | None = Field(None, description="ReconciliationTest file (relative to the component dir)")
 
 
+CRD_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$")
+
+
 class DevComponentSpec(Strict):
     namespace: str
     image: ImageSpec | None = None
     manifests: ManifestSpec
-    crds: list[str] = Field(default_factory=list)
+    crds: list[str] = Field(default_factory=list, description=(
+        "extra CRD names (<plural>.<group>) to wait for. CRDs in the manifests are found and waited for "
+        "automatically; list here only CRDs installed by something else. Manifest files go under "
+        "manifests.paths"))
     readiness: DevReadiness = Field(default_factory=DevReadiness)
     controller: ControllerSpec = Field(default_factory=ControllerSpec)
     test: TestSpec = Field(default_factory=TestSpec)
+
+    @model_validator(mode="after")
+    def _crd_names(self) -> DevComponentSpec:
+        for name in self.crds:
+            if "/" in name or name.endswith((".yaml", ".yml", ".json")) or not CRD_NAME_RE.match(name):
+                raise ValueError(
+                    f"crds: '{name}' is not a CRD name. crds lists CRD names such as greetings.demo.example.com "
+                    f"(<plural>.<group>); put manifest files, CRD files included, under manifests.paths")
+        return self
 
 
 class DevComponent(Strict):
@@ -150,8 +165,8 @@ def resolve_manifest_path(path: str | Path) -> Path:
         p = p / MANIFEST_FILE
     if not p.is_file():
         raise ConfigError(f"no {MANIFEST_FILE} found at '{path}'",
-                          hint=f"a deployable component directory needs a {MANIFEST_FILE} "
-                               "(see examples/operator/ and `kuberep schema DevComponent`)")
+                          hint=f"create one with `kuberep init {path}` (derived from the manifests), or write it "
+                               "by hand: `kuberep schema DevComponent`, examples/operator/")
     return p.resolve()
 
 
@@ -428,6 +443,11 @@ def deploy(lab: Lab, path: str | Path, *, build: bool = True, wait: bool = True,
                           hint="rename the objects, or remove the other owner's objects yourself")
     kube.ensure_namespace(comp.spec.namespace, labels={COMPONENT_LABEL: name})
     t0 = time.monotonic()
+    shipped = {c["metadata"]["name"] for c in rendered["crds"]}
+    absent = [c for c in comp.spec.crds if c not in shipped and not _crd_exists(kube, c)]
+    if absent:  # nothing would ever create them: fail now instead of after the readiness timeout
+        raise ConfigError(f"CRD(s) {', '.join(absent)} listed in spec.crds are neither in the manifests nor in "
+                          f"the cluster", hint="add the CRD manifest to manifests.paths, or install it first")
     if rendered["crds"]:
         kube.kubectl("apply", "-f", str(out / "crds.yaml"))
     if wait:
@@ -475,6 +495,18 @@ def wait_cluster_networking(lab: Lab, timeout: float) -> float:
                     "instances (many kind clusters?). Delete unused clusters or raise fs.inotify.max_user_instances "
                     "/ max_user_watches in the Docker VM, then retry")
         raise ComponentError(f"cluster networking not ready: {exc}", hint=hint) from exc
+
+
+def _crd_exists(kube: Any, name: str) -> bool:
+    from kubernetes.client.rest import ApiException
+
+    try:
+        kube.ext.read_custom_resource_definition(name)
+    except ApiException as exc:
+        if exc.status == 404:
+            return False
+        raise
+    return True
 
 
 def _crd_established(kube: Any, name: str) -> bool:

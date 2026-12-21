@@ -126,3 +126,12 @@ def test_setup_ca_file_is_named_in_every_arm_alike(tmp_path: Path) -> None:
         texts[arm] = proc.stdout[proc.stdout.index("This network"):]
     assert texts["with"] == texts["without"]
     assert not list((tmp_path / "with").rglob("ca.pem"))
+
+
+@pytest.mark.skipif(shutil.which("kind") is None or shutil.which("kubectl") is None
+                    or shutil.which("docker") is None, reason="kind/kubectl/docker not installed")
+def test_setup_short_operator_guide(tmp_path: Path) -> None:
+    subprocess.run([sys.executable, str(BENCH / "setup.py"), "--arm", "with", "--out", str(tmp_path / "with"),
+                    "--guide", "operator"], capture_output=True, text=True, check=True)
+    text = (tmp_path / "with" / "CLAUDE.md").read_text()
+    assert "kuberep init" in text and "scheduler-large-scale" not in text

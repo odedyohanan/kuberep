@@ -50,6 +50,28 @@ def register(app: typer.Typer) -> None:
         if (rec.get("test") or {}).get("scenarios"):
             typer.echo(f"  next:      kuberep test   (scenarios: {', '.join(rec['test']['scenarios'])})")
 
+    @app.command("init")
+    def init_cmd(
+        path: Annotated[Path, typer.Argument(help="component directory (Dockerfile and manifests)")] = Path("."),
+        name: Annotated[str | None, typer.Option("--name", help="component name (default: first Deployment)")] = None,
+        force: Annotated[bool, typer.Option("--force", help="overwrite an existing kuberep-component.yaml")] = False,
+        stdout: Annotated[bool, typer.Option("--stdout", help="print it instead of writing the file")] = False,
+    ) -> None:
+        """Write a kuberep-component.yaml derived from the directory's manifests (for `kuberep deploy`)."""
+        from .deploy import MANIFEST_FILE
+        from .errors import ConfigError
+        from .scaffold import scaffold
+
+        text = scaffold(path, name)
+        if stdout:
+            typer.echo(text, nl=False)
+            return
+        target = path / MANIFEST_FILE
+        if target.exists() and not force:
+            raise ConfigError(f"{target} already exists", hint="pass --force to overwrite, or --stdout to compare")
+        target.write_text(text)
+        typer.echo(f"wrote {target}; review it, then: kuberep deploy {path} -e ENV")
+
     @app.command("undeploy")
     def undeploy_cmd(
         name: Annotated[str, typer.Argument(help="deployed component name (see `kuberep status`)")],

@@ -157,8 +157,11 @@ def catalog_validate(as_json: JsonOpt = False) -> None:
         raise typer.Exit(2)
 
 
+SCHEMA_KINDS = "Profile|Topology|Component|Scenario|Trace|Experiment|DevComponent|ReconciliationTest"
+
+
 @app.command()
-def schema(kind: Annotated[str, typer.Argument(help="Profile|Topology|Component|Scenario|Trace|Experiment")]) -> None:
+def schema(kind: Annotated[str, typer.Argument(help=SCHEMA_KINDS)]) -> None:
     """Print the JSON Schema of a configuration kind."""
     from .config import KINDS
 
@@ -312,12 +315,20 @@ def verify(env: EnvOpt = None,
         raise typer.Exit(1)
 
 
+GUIDES = {"all": "agent_guide.md", "operator": "agent_guide_operator.md"}
+
+
 @app.command("agent-guide")
-def agent_guide() -> None:
+def agent_guide(
+    for_: Annotated[str, typer.Option("--for", help="all (default) | operator: the short guide for a repo with a "
+                                                    "controller (for its CLAUDE.md / AGENTS.md)")] = "all",
+) -> None:
     """Print the short usage contract for AI coding agents (also shipped as a skill / AGENTS.md block)."""
     from importlib.resources import files
 
-    typer.echo(files("kuberep").joinpath("agent_guide.md").read_text().rstrip())
+    if for_ not in GUIDES:
+        raise typer.BadParameter(f"one of {', '.join(GUIDES)}", param_hint="--for")
+    typer.echo(files("kuberep").joinpath(GUIDES[for_]).read_text().rstrip())
 
 
 def _lab_destructive(env: str | None, yes: bool, what: str):

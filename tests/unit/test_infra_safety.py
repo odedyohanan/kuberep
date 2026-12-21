@@ -59,6 +59,20 @@ def test_default_kubeconfig_paths_refused(isolated_home: Path) -> None:
     assert_isolated_kubeconfig(isolated_home / "elsewhere")
 
 
+def test_kuberep_env_kubeconfig_in_kubeconfig_env_is_not_default(isolated_home: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    from kuberep.state import envs_dir
+
+    own = envs_dir() / "dev" / "kubeconfig"
+    user = isolated_home / "work" / "config"
+    monkeypatch.setenv("KUBECONFIG", os.pathsep.join([str(own), str(user)]))
+    paths = default_kubeconfig_paths()
+    assert own.resolve() not in paths and user.resolve() in paths
+    assert_isolated_kubeconfig(own)
+    with pytest.raises(SafetyError):
+        assert_isolated_kubeconfig(user)
+
+
 def test_kube_refuses_default_kubeconfig(isolated_home: Path) -> None:
     from kuberep.kube import Kube
 

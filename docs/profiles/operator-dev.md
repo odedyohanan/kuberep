@@ -65,6 +65,14 @@ controller cannot run as a pod; still fine for Go unit tests), testcontainers K3
 
 ## Component directory: `kuberep-component.yaml`
 
+`kuberep init DIR` writes a starting file from the directory's manifests:
+- the manifest files;
+- the namespace, from the manifests or their RBAC bindings;
+- the image repository of the first Deployment, when DIR has a Dockerfile;
+- the Deployments to wait for.
+
+Review it before deploying. Writing the file by hand works too; the full form:
+
 ```yaml
 apiVersion: kuberep.dev/v1alpha1
 kind: DevComponent                     # full schema: `kuberep schema DevComponent`
@@ -77,7 +85,8 @@ spec:
     dockerfile: Dockerfile
     build_args: {}
   manifests: {paths: [config/crd.yaml, config/rbac.yaml, config/deployment.yaml]}   # or {kustomize: config/}
-  crds: [greetings.demo.kuberep.dev]  # waited for Established (CRDs in the manifests are added automatically)
+  crds: [greetings.demo.kuberep.dev]  # CRD *names*, extra to wait for; CRDs in the manifests are added automatically.
+                                      # A file path here is rejected, and a name that nothing creates fails at once.
   readiness: {deployments: [greeting-operator], timeout: 180}
   controller:
     deployment: greeting-operator      # restart/stop steps and log collection

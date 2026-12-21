@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "src" / "kuberep" / "agent_guide.md"
+OPERATOR = ROOT / "src" / "kuberep" / "agent_guide_operator.md"
 
 
 def test_cli_prints_the_guide() -> None:
@@ -38,5 +39,17 @@ def test_guide_mentions_only_real_commands() -> None:
 
     names = {c.name or c.callback.__name__ for c in app.registered_commands}
     names |= {g.name for g in app.registered_groups}
-    used = set(re.findall(r"`kuberep ([a-z-]+)", GUIDE.read_text()))
-    assert used <= names, used - names
+    for guide in (GUIDE, OPERATOR):
+        used = set(re.findall(r"`kuberep ([a-z-]+)", guide.read_text()))
+        assert used <= names, (guide.name, used - names)
+
+
+def test_operator_guide_is_short_and_printed_with_for() -> None:
+    from kuberep.cli import app
+
+    text = OPERATOR.read_text()
+    assert len(text.splitlines()) <= 30 and len(text) < len(GUIDE.read_text()) / 2
+    assert "kuberep init" in text and "kuberep deploy DIR -e dev && kuberep test -e dev" in text
+    res = CliRunner().invoke(app, ["agent-guide", "--for", "operator"])
+    assert res.exit_code == 0 and res.output.strip() == text.strip()
+    assert CliRunner().invoke(app, ["agent-guide", "--for", "nope"]).exit_code != 0

@@ -26,10 +26,10 @@ touches ~/.kube/config. Add `--json` to any command for machine-readable output.
 6. Done: `kuberep down -e ENV -y`. `kuberep status --all` lists environments.
 
 ## Controllers and operators you are developing
-`kuberep up operator-dev --name dev` (one kind node, ~1 min). A `kuberep-component.yaml` next to the code
-says how to build and apply it (`kuberep schema DevComponent`). After each change, `kuberep deploy DIR
--e dev` rebuilds the image, loads it into kind, applies CRDs and manifests and waits until ready;
-`kuberep test -e dev` runs the component's declared test. Keep `dev` between tasks and sessions.
+`kuberep up operator-dev --name dev` (one kind node, ~1 min); keep `dev` between tasks and sessions.
+No `kuberep-component.yaml` next to the code? `kuberep init DIR` writes one from the manifests. After
+each change, one call: `kuberep deploy DIR -e dev && kuberep test -e dev` (build, kind-load, apply,
+wait; then the declared test). `kuberep agent-guide --for operator` is the short guide for such repos.
 
 ## Recipes (per project, committed)
 Put YAML in `.kuberep/profiles/` at the repository root. KubeREP finds it from any subdirectory.
