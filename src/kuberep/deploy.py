@@ -246,6 +246,8 @@ def render(comp: DevComponent, root: Path, image_ref: str | None = None,
     resources: list[dict[str, Any]] = []
     for d in docs:
         meta = d.setdefault("metadata", {})
+        if d["kind"] == "Namespace" and meta.get("name") == ns:
+            continue  # KubeREP creates and labels spec.namespace itself (kubebuilder's config/ ships it too)
         obj_ns = meta.get("namespace")
         if obj_ns and obj_ns != ns:
             raise ConfigError(
@@ -253,7 +255,8 @@ def render(comp: DevComponent, root: Path, image_ref: str | None = None,
                 hint="omit metadata.namespace in the manifests or make it match spec.namespace")
         meta["labels"] = {**(meta.get("labels") or {}), **labels}
         if d["kind"] == "Namespace":
-            raise ConfigError(f"Namespace/{meta['name']}: do not ship Namespace objects",
+            raise ConfigError(f"Namespace/{meta['name']}: do not ship Namespace objects other than spec.namespace "
+                              f"('{ns}')",
                               hint="KubeREP creates and labels spec.namespace itself (and deletes it on undeploy)")
         tmpl = d.get("spec", {}).get("template", {}).get("spec") if d["kind"] in POD_TEMPLATE_KINDS else None
         if tmpl is not None:  # pods carry the component label too (selectors are untouched)

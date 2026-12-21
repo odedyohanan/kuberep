@@ -125,11 +125,17 @@ def test_invalid_names_rejected(tmp_path: Path) -> None:
         load_component(tmp_path)
 
 
-def test_namespace_objects_rejected(tmp_path: Path) -> None:
-    text = yaml.safe_dump({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "ctrl-system"}})
-    comp, root = load_component(write_component(tmp_path, {"image": None}, {"config/ns.yaml": text}))
+def test_namespace_objects_rejected_unless_spec_namespace(tmp_path: Path) -> None:
+    def ns(name: str) -> str:
+        return yaml.safe_dump({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name}})
+
+    comp, root = load_component(write_component(tmp_path / "other", {"image": None}, {"config/ns.yaml": ns("x")}))
     with pytest.raises(ConfigError, match="Namespace"):
         render(comp, root)
+    cm = yaml.safe_dump({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}})
+    comp, root = load_component(write_component(tmp_path / "own", {"image": None},
+                                                {"config/ns.yaml": ns("ctrl-system"), "config/cm.yaml": cm}))
+    assert [d["kind"] for d in render(comp, root)["resources"]] == ["ConfigMap"]  # KubeREP creates the namespace
 
 
 def test_deploy_rejected_without_real_containers(tmp_path: Path) -> None:

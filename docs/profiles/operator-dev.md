@@ -68,10 +68,11 @@ controller cannot run as a pod; still fine for Go unit tests), testcontainers K3
 ## Component directory: `kuberep-component.yaml`
 
 `kuberep init DIR` writes a starting file from the directory's manifests:
-- the manifest files;
-- the namespace, from the manifests or their RBAC bindings;
-- the image repository of the first Deployment, when DIR has a Dockerfile;
-- the Deployments to wait for.
+- the manifests: `{kustomize: config/default}` in a kubebuilder layout (any `kustomization.yaml`
+  works; `config/default/` is preferred), else the manifest files, without `samples/` and patches;
+- the namespace, from the kustomization, a shipped Namespace, the manifests or their RBAC bindings;
+- the image repository of the first full Deployment, when DIR has a Dockerfile;
+- the Deployments to wait for, each once, with the kustomization's `namePrefix`.
 
 Review it before deploying. Writing the file by hand works too; the full form:
 
@@ -99,7 +100,8 @@ spec:
     definition: test/reconciliation.yaml     # ReconciliationTest steps
 ```
 
-Rules enforced before anything is applied: manifests must not ship `Namespace` objects or use a
+Rules enforced before anything is applied: manifests must not ship `Namespace` objects (one named
+`spec.namespace` is dropped, since KubeREP creates it) or use a
 namespace other than `spec.namespace`; at least one container must use `image.repository` when an
 image is declared; the target environment must have `real-containers` (and `image-loading` when an
 image is built) - deploying to a KWOK-only environment is refused with a `CapabilityError`.
